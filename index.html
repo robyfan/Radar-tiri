@@ -35,7 +35,7 @@ table{width:100%;text-align:center;margin:8px 0;border-collapse:collapse}td,th{p
 <p>Le partite in diretta, con tiri totali e tiri in porta. Ti avviso quando il ritmo si alza.</p>
 <button id="go">Guarda le partite live</button><button id="demo">Prova la demo</button></section>
 <p class="s" id="status" hidden></p>
-<div class="row" id="filters" hidden><button data-f="all">Tutte</button><button class="off" data-f="on">In porta ogni 7’</button><button class="off" data-f="ten">3 tiri in 10’</button></div>
+<div class="row" id="filters" hidden><button data-f="all">Tutte</button><button class="off" data-f="on">In porta ogni 7’</button><button class="off" data-f="ten">3 tiri in 10’</button><button data-f="old">Storico 3 giorni</button></div>
 <div id="list"></div>
 <dialog id="dlg"><div id="last"></div><button onclick="dlg.close()">Chiudi</button></dialog>
 <script>
@@ -105,9 +105,52 @@ function pressure(m){
   });
   return box;
 }
+let archive={};
+try{archive=JSON.parse(localStorage.getItem('archive'))||{}}catch(e){}
+function purge(){
+  for(const id in archive)if(Date.now()-archive[id].at>3*864e5){delete archive[id];delete hist[id];delete snaps[id]}
+}
+function save(){
+  if(isDemo)return;
+  matches.forEach(m=>{
+    const old=archive[m.id];
+    archive[m.id]={at:Date.now(),name:`${m.home.displayName} ${m.gh}-${m.ga} ${m.away.displayName}`,league:m.league||'',min:m.min,
+      shots:m.shots,target:m.target,alert:!!(old&&old.alert)||isHot(m),rows:hist[m.id]||{}};
+  });
+  purge();
+  try{localStorage.setItem('archive',JSON.stringify(archive))}catch(e){$('status').textContent='Memoria piena: storico non salvato.'}
+}
+async function showArchive(){
+  purge();
+  $('last').replaceChildren(el('p','Carico…'));$('dlg').showModal();
+  const merged={...archive};
+  let note='';
+  try{
+    const r=await fetch('https://raw.githubusercontent.com/robyfan/Radar-tiri/dati/data.json',{cache:'no-store'});
+    if(!r.ok)throw 0;
+    for(const [id,c] of Object.entries(await r.json())){
+      const l=merged[id];
+      if(Date.now()-c.at>3*864e5)continue;
+      merged[id]=l?{...(c.done||c.at>l.at?c:l),rows:{...c.rows,...l.rows},alert:c.alert||l.alert}:c;
+    }
+  }catch(e){note='Dati automatici non disponibili: vedi solo quelli di questo dispositivo.'}
+  const all=Object.values(merged).sort((a,b)=>b.at-a.at), out=[el('h3','Ultimi 3 giorni'),el('p',note,'s')];
+  if(!all.length)out.push(el('p','Ancora nessuna partita salvata.'));
+  all.forEach(x=>{
+    const d=el('details','');
+    d.append(el('summary',`${x.alert?'🔔 ':''}${new Date(x.at).toLocaleDateString('it-IT')}: ${x.name}`),
+      el('div',`${x.league}. Ultimo dato al ${x.min}’`,'s'),
+      el('div',x.shots==null?'Tiri non disponibili':`Tiri: ${x.shots}, in porta: ${x.target}`));
+    let end=0,s=0,t=0;
+    Object.entries(x.rows).forEach(([k,v])=>{d.append(el('div',`${end}-${k}: ${Math.max(0,v[0]-s)} tiri, ${Math.max(0,v[1]-t)} in porta`,'s'));end=k;s=v[0];t=v[1]});
+    out.push(d);
+  });
+  $('last').replaceChildren(...out);
+}
 document.querySelectorAll('#filters button').forEach(b=>b.onclick=()=>{
+  if(b.dataset.f==='old'){showArchive();return}
   filter=b.dataset.f;
-  document.querySelectorAll('#filters button').forEach(x=>x.className=x===b?'':'off');
+  document.querySelectorAll('#filters button').forEach(x=>x.className=x===b||x.dataset.f==='old'?'':'off');
   render();
 });
 function render(){
@@ -128,7 +171,7 @@ async function refresh(){
   try{
     const j=await api('scoreboard?limit=300');
     matches=(j.events||[]).filter(e=>e.status.type.state==='in').map(parse);
-    await addLeagues();matches.forEach(record);matches.forEach(snap);
+    await addLeagues();matches.forEach(record);matches.forEach(snap);save();
     $('status').textContent=`Aggiornato alle ${new Date().toLocaleTimeString('it-IT')}. ${matches.length} partite live.`;
     render();
   }catch(e){$('status').textContent='Non riesco ad aggiornare: '+e.message}
