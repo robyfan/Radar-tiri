@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Radar tiri</title>
+<style>
+:root{color-scheme:light;--bg:#eef3ef;--card:#fff;--ink:#10261c;--mute:#5d7266;--pitch:#14663f;--hot:#f2b705}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0c1a13;--card:#15271d;--ink:#e8f1ea;--mute:#93a89a;--pitch:#3fbf7f;--hot:#ffc928}}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,sans-serif;padding:calc(14px + env(safe-area-inset-top)) 14px calc(30px + env(safe-area-inset-bottom));max-width:620px;margin-inline:auto}
+h1{font:800 2rem/1 "Arial Narrow",system-ui;color:var(--pitch);margin:0 0 12px}
+input,select,button{font:inherit;padding:10px;border-radius:8px;border:1px solid var(--mute);background:var(--card);color:var(--ink)}
+button{background:var(--pitch);color:var(--bg);border:0;font-weight:700}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}.row input{flex:1;min-width:0}
+.m{background:var(--card);border-radius:10px;padding:12px;margin:10px 0;border-left:6px solid transparent}
+.m.hot{border-color:var(--hot)}
+.m b{display:block}.s{color:var(--mute);font-size:.9rem}
+dialog{background:var(--card);color:var(--ink);border:0;border-radius:12px;width:min(92vw,520px);max-height:80vh}
+li{margin:4px 0}
+</style>
+</head>
+<body>
+<h1>Radar tiri</h1>
+<div class="row"><button id="go">Avvia avvisi</button><button id="demo">Prova demo</button></div>
+<p class="s" id="status">Avviso quando i tiri totali sono più di 1 ogni 3 minuti (dal 10°). Tieni l’app aperta.</p>
+<div id="list"></div>
+<dialog id="dlg"><div id="last"></div><button onclick="dlg.close()">Chiudi</button></dialog>
+<script>
+const $=id=>document.getElementById(id), alerted=new Set(), API='https://site.api.espn.com/apis/site/v2/sports/soccer/all/';
+let timer, matches=[], isDemo=false, audio, busy=false;
+async function api(p){const r=await fetch(API+p);if(!r.ok)throw new Error('errore '+r.status);return r.json()}
+function el(tag,text,cls){const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e}
+function beep(){if(!audio)return;const o=audio.createOscillator();o.connect(audio.destination);o.frequency.value=880;o.start();o.stop(audio.currentTime+.5)}
+const isHot=m=>m.shots!=null&&m.min>=10&&m.shots*3>m.min;
+function parse(e){
+  const c=e.competitions[0].competitors, side=s=>c.find(x=>x.homeAway===s), h=side('home'), a=side('away');
+  const shot=t=>t.statistics?.find(s=>s.name==='totalShots')?.displayValue;
+  const x=shot(h), y=shot(a);
+  return {id:e.id,min:parseInt(e.status.displayClock)||0,home:h.team,away:a.team,gh:h.score,ga:a.score,shots:x==null||y==null?null:+x + +y};
+}
+function render(){
+  matches.sort((a,b)=>isHot(b)-isHot(a));
+  $('list').replaceChildren(...matches.map(m=>{
+    const d=el('div','','m'+(isHot(m)?' hot':''));
+    d.append(el('b',`${m.min}’  ${m.home.displayName} ${m.gh}-${m.ga} ${m.away.displayName}`),
+      el('div',m.shots==null?'Tiri non disponibili':`Tiri totali: ${m.shots}`,'s'));
+    const l=el('button','Ultime 5');l.onclick=()=>lastFive(m);d.append(l);
+    if(isHot(m)&&!alerted.has(m.id)){alerted.add(m.id);beep();$('status').textContent=`Avviso: tanti tiri in ${m.home.displayName} - ${m.away.displayName}`}
+    return d;
+  }));
+}
+async function refresh(){
+  if(busy||isDemo)return;busy=true;
+  try{
+    const j=await api('scoreboard?limit=300');
+    matches=(j.events||[]).filter(e=>e.status.type.state==='in').map(parse);
+    $('status').textContent=`Aggiornato alle ${new Date().toLocaleTimeString('it-IT')}. ${matches.length} partite live.`;
+    render();
+  }catch(e){$('status').textContent='Non riesco ad aggiornare: '+e.message}
+  busy=false;
+}
+async function lastFive(m){
+  $('last').replaceChildren(el('p','Carico…'));$('dlg').showModal();
+  const out=[], year=new Date().getFullYear();
+  for(const t of [m.home,m.away]){
+    out.push(el('h3',t.displayName));
+    if(isDemo){out.push(el('p','Disponibili con le partite vere.'));continue}
+    try{
+      const res=await Promise.all([year,year-1].map(y=>api(`teams/${t.id}/schedule?season=${y}`)));
+      const games=[...new Map(res.flatMap(r=>r.events||[]).map(g=>[g.id,g])).values()]
+        .filter(g=>g.competitions[0].status?.type?.completed)
+        .sort((a,b)=>new Date(b.date)-new Date(a.date)).slice(0,5);
+      const ul=el('ul','');
+      games.forEach(g=>{
+        const c=g.competitions[0].competitors, h=c.find(x=>x.homeAway==='home'), a=c.find(x=>x.homeAway==='away');
+        const s=x=>x.score?.displayValue??x.score??'?';
+        ul.append(el('li',`${new Date(g.date).toLocaleDateString('it-IT')}: ${h.team.displayName} ${s(h)}-${s(a)} ${a.team.displayName}`));
+      });
+      out.push(games.length?ul:el('p','Nessuna partita trovata.'));
+    }catch(e){out.push(el('p','Non disponibili: '+e.message))}
+  }
+  $('last').replaceChildren(...out);
+}
+function start(demo){
+  clearInterval(timer);isDemo=demo;alerted.clear();
+  audio=audio||new (window.AudioContext||window.webkitAudioContext)();audio.resume();
+  if(demo){
+    matches=[{id:1,min:36,home:{displayName:'Rossi FC'},away:{displayName:'Blu United'},gh:0,ga:0,shots:14},{id:2,min:60,home:{displayName:'Verdi'},away:{displayName:'Gialli'},gh:1,ga:0,shots:11}];
+    $('status').textContent='Demo con dati inventati.';render();return;
+  }
+  matches=[];render();refresh();timer=setInterval(refresh,60000);
+}
+$('go').onclick=()=>start(false);$('demo').onclick=()=>start(true);
+</script>
+</body>
+</html>
