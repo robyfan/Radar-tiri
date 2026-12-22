@@ -25,6 +25,9 @@ li{margin:4px 0}
 .lg{color:var(--pitch);font-weight:700;font-size:.85rem}
 table{width:100%;text-align:center;margin:8px 0;border-collapse:collapse}td,th{padding:3px;border-bottom:1px solid #8886}
 [hidden]{display:none!important}
+.bar{height:10px;background:#8884;border-radius:5px;overflow:hidden;margin:2px 0 8px}.bar i{display:block;height:100%;background:var(--pitch)}
+.press .red{color:#e5322d;font-weight:800}.press .red+.bar i{background:#e5322d}
+#filters button{padding:8px;font-size:.85rem}#filters .off{background:var(--card);color:var(--ink);border:1px solid var(--mute)}
 </style>
 </head>
 <body>
@@ -32,6 +35,7 @@ table{width:100%;text-align:center;margin:8px 0;border-collapse:collapse}td,th{p
 <p>Le partite in diretta, con tiri totali e tiri in porta. Ti avviso quando il ritmo si alza.</p>
 <button id="go">Guarda le partite live</button><button id="demo">Prova la demo</button></section>
 <p class="s" id="status" hidden></p>
+<div class="row" id="filters" hidden><button data-f="all">Tutte</button><button class="off" data-f="on">In porta ogni 7’</button><button class="off" data-f="ten">3 tiri in 10’</button></div>
 <div id="list"></div>
 <dialog id="dlg"><div id="last"></div><button onclick="dlg.close()">Chiudi</button></dialog>
 <script>
@@ -42,11 +46,13 @@ function el(tag,text,cls){const e=document.createElement(tag);e.textContent=text
 function beep(){if(!audio)return;const o=audio.createOscillator();o.connect(audio.destination);o.frequency.value=880;o.start();o.stop(audio.currentTime+.5)}
 const isHot=m=>m.shots!=null&&m.min>=10&&m.shots*3>m.min;
 function parse(e){
+  const corner=t=>+(t.statistics?.find(s=>s.name==='wonCorners')?.displayValue||0);
   const c=e.competitions[0].competitors, side=s=>c.find(x=>x.homeAway===s), h=side('home'), a=side('away');
   const shot=t=>t.statistics?.find(s=>s.name==='totalShots')?.displayValue;
   const x=shot(h), y=shot(a);
   const on=t=>+(t.statistics?.find(s=>s.name==='shotsOnTarget')?.displayValue||0);
-  return {id:e.id,min:parseInt(e.status.displayClock)||0,home:h.team,away:a.team,gh:h.score,ga:a.score,shots:x==null||y==null?null:+x + +y,target:on(h)+on(a)};
+  return {id:e.id,min:parseInt(e.status.displayClock)||0,home:h.team,away:a.team,gh:h.score,ga:a.score,shots:x==null||y==null?null:+x + +y,target:on(h)+on(a),
+    t:[+x||0,on(h),corner(h),+y||0,on(a),corner(a)]};
 }
 let hist={};
 try{hist=JSON.parse(localStorage.getItem('hist'))||{}}catch(e){}
@@ -71,13 +77,47 @@ async function addLeagues(){
     m.league=leagues[m.id];
   }));
 }
+let filter='all', snaps={};
+try{snaps=JSON.parse(localStorage.getItem('snaps'))||{}}catch(e){}
+function snap(m){
+  if(m.shots==null)return;
+  const s=snaps[m.id]=(snaps[m.id]||[]).filter(x=>x.min<m.min);
+  s.push({min:m.min,t:m.t});
+  if(!isDemo)try{localStorage.setItem('snaps',JSON.stringify(snaps))}catch(e){}
+}
+function recent(m){
+  const s=snaps[m.id]||[];
+  const base=[...s].reverse().find(x=>x.min<=m.min-10)||s[0];
+  const full=!!base&&m.min-base.min>=8;
+  const d=full?m.t.map((v,i)=>Math.max(0,v-base.t[i])):m.t;
+  return {d,full,span:full?m.min-base.min:m.min};
+}
+const byTarget=m=>m.shots!=null&&m.target>0&&m.target*7>=m.min;
+const byTen=m=>{if(m.shots==null)return false;const r=recent(m);return r.full&&r.d[0]+r.d[3]>=3};
+function pressure(m){
+  const r=recent(m), d=r.d, pts=i=>3*d[i+1]+2*Math.max(0,d[i]-d[i+1])+d[i+2];
+  const h=pts(0), a=pts(3), box=el('div','','press');
+  box.append(el('div',r.full?`Pressione ultimi ${r.span} minuti`:'Pressione da inizio partita','s'));
+  [[m.home,h],[m.away,a]].forEach(([team,p])=>{
+    const pc=Math.round(100*(p+3)/(h+a+6)), bar=el('div','','bar'), fill=el('i','');
+    fill.style.width=pc+'%';bar.append(fill);
+    box.append(el('div',`${team.displayName}: ${pc}% (${p} punti)`,r.full&&pc>60&&p>=6?'red':''),bar);
+  });
+  return box;
+}
+document.querySelectorAll('#filters button').forEach(b=>b.onclick=()=>{
+  filter=b.dataset.f;
+  document.querySelectorAll('#filters button').forEach(x=>x.className=x===b?'':'off');
+  render();
+});
 function render(){
   matches.sort((a,b)=>isHot(b)-isHot(a));
-  $('list').replaceChildren(...matches.map(m=>{
+  const shown=matches.filter(m=>filter==='on'?byTarget(m):filter==='ten'?byTen(m):true);
+  $('list').replaceChildren(...(shown.length?[]:[el('p',filter==='ten'?'Nessuna partita. Servono circa 10 minuti di app aperta.':'Nessuna partita.','s')]),...shown.map(m=>{
     const d=el('div','','m'+(isHot(m)?' hot':''));
     d.append(el('div',m.league||'Campionato non disponibile','lg'),el('b',`${m.min}’  ${m.home.displayName} ${m.gh}-${m.ga} ${m.away.displayName}`),
       el('div',m.shots==null?'Tiri non disponibili':`Tiri totali: ${m.shots}, in porta: ${m.target}`,'s'));
-    if(m.shots!=null)d.append(table(m));
+    if(m.shots!=null)d.append(pressure(m),table(m));
     const l=el('button','Ultime 5');l.onclick=()=>lastFive(m);d.append(l);
     if(isHot(m)&&!alerted.has(m.id)){alerted.add(m.id);beep();$('status').textContent=`Avviso: tanti tiri in ${m.home.displayName} - ${m.away.displayName}`}
     return d;
@@ -88,7 +128,7 @@ async function refresh(){
   try{
     const j=await api('scoreboard?limit=300');
     matches=(j.events||[]).filter(e=>e.status.type.state==='in').map(parse);
-    await addLeagues();matches.forEach(record);
+    await addLeagues();matches.forEach(record);matches.forEach(snap);
     $('status').textContent=`Aggiornato alle ${new Date().toLocaleTimeString('it-IT')}. ${matches.length} partite live.`;
     render();
   }catch(e){$('status').textContent='Non riesco ad aggiornare: '+e.message}
@@ -117,14 +157,14 @@ async function lastFive(m){
   $('last').replaceChildren(...out);
 }
 function start(demo){
-  $('home').hidden=true;$('status').hidden=false;clearInterval(timer);isDemo=demo;alerted.clear();
+  $('home').hidden=true;$('status').hidden=false;$('filters').hidden=false;clearInterval(timer);isDemo=demo;alerted.clear();
   audio=audio||new (window.AudioContext||window.webkitAudioContext)();audio.resume();
   if(demo){
-    matches=[{id:1,min:36,league:'Serie A (demo)',target:6,home:{displayName:'Rossi FC'},away:{displayName:'Blu United'},gh:0,ga:0,shots:14},{id:2,min:60,league:'Serie B (demo)',target:4,home:{displayName:'Verdi'},away:{displayName:'Gialli'},gh:1,ga:0,shots:11}];
+    matches=[{id:1,min:36,league:'Serie A (demo)',target:6,t:[10,5,4,4,1,1],home:{displayName:'Rossi FC'},away:{displayName:'Blu United'},gh:0,ga:0,shots:14},{id:2,min:60,league:'Serie B (demo)',target:4,t:[6,2,3,5,2,2],home:{displayName:'Verdi'},away:{displayName:'Gialli'},gh:1,ga:0,shots:11}];
     $('status').textContent='Demo con dati inventati.';
-    hist={1:{10:[3,1],20:[7,3],30:[11,5],40:[14,6]},2:{10:[1,0],20:[3,1],30:[5,2],40:[7,2],50:[9,3],60:[11,4]}};render();return;
+    hist={1:{10:[3,1],20:[7,3],30:[11,5],40:[14,6]},2:{10:[1,0],20:[3,1],30:[5,2],40:[7,2],50:[9,3],60:[11,4]}};snaps={1:[{min:26,t:[7,3,3,3,1,1]}],2:[{min:50,t:[5,2,2,4,1,2]}]};render();return;
   }
-  hist=isDemo?{}:hist;matches=[];render();refresh();timer=setInterval(refresh,60000);
+  if(!isDemo){delete hist[1];delete hist[2];delete snaps[1];delete snaps[2]}matches=[];render();refresh();timer=setInterval(refresh,60000);
 }
 $('go').onclick=()=>start(false);$('demo').onclick=()=>start(true);
 </script>
