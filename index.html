@@ -56,11 +56,14 @@ function record(m){
   if(!isDemo)try{localStorage.setItem('hist',JSON.stringify(hist))}catch(e){}
 }
 function table(m){
-  const t=el('table','');
-  const row=(c,tag)=>{const r=el('tr','');c.forEach(v=>r.append(el(tag,v)));t.append(r)};
-  row(['Minuti','Tiri totali','In porta'],'th');
-  Object.entries(hist[m.id]||{}).forEach(([k,v])=>row([`${k-10}-${k}`,v[0],v[1]],'td'));
-  return t;
+  const box=el('div','');
+  let end=0, shots=0, target=0;
+  Object.entries(hist[m.id]||{}).forEach(([k,v])=>{
+    const n=(x,y)=>Math.max(0,x-y);
+    box.append(el('div',`${end}-${k}: ${n(v[0],shots)} tiri, ${n(v[1],target)} in porta`));
+    end=k; shots=v[0]; target=v[1];
+  });
+  return box;
 }
 async function addLeagues(){
   await Promise.all(matches.map(async m=>{
