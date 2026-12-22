@@ -17,16 +17,25 @@ button{background:var(--pitch);color:var(--bg);border:0;font-weight:700}
 .m b{display:block}.s{color:var(--mute);font-size:.9rem}
 dialog{background:var(--card);color:var(--ink);border:0;border-radius:12px;width:min(92vw,520px);max-height:80vh}
 li{margin:4px 0}
+#home{min-height:80vh;border-radius:20px;padding:24px;text-align:center;color:#fff;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:14px;background:repeating-linear-gradient(#14663f 0 48px,#17754a 48px 96px)}
+#home h1{color:#fff;font-size:3.6rem;margin:0;font-style:italic}
+.ball{width:150px;height:150px;border:4px solid #fff;border-radius:50%;display:grid;place-items:center;font-size:74px}
+#home button{width:100%;max-width:280px;background:#ffc928;color:#10261c;font-size:1.15rem}
+#home #demo{background:transparent;color:#fff;border:2px solid #fff}
+.lg{color:var(--pitch);font-weight:700;font-size:.85rem}
+table{width:100%;text-align:center;margin:8px 0;border-collapse:collapse}td,th{padding:3px;border-bottom:1px solid #8886}
+[hidden]{display:none!important}
 </style>
 </head>
 <body>
-<h1>Radar tiri</h1>
-<div class="row"><button id="go">Avvia avvisi</button><button id="demo">Prova demo</button></div>
-<p class="s" id="status">Avviso quando i tiri totali sono più di 1 ogni 3 minuti (dal 10°). Tieni l’app aperta.</p>
+<section id="home"><div class="ball">⚽</div><h1>Radar tiri</h1>
+<p>Le partite in diretta, con tiri totali e tiri in porta. Ti avviso quando il ritmo si alza.</p>
+<button id="go">Guarda le partite live</button><button id="demo">Prova la demo</button></section>
+<p class="s" id="status" hidden></p>
 <div id="list"></div>
 <dialog id="dlg"><div id="last"></div><button onclick="dlg.close()">Chiudi</button></dialog>
 <script>
-const $=id=>document.getElementById(id), alerted=new Set(), API='https://site.api.espn.com/apis/site/v2/sports/soccer/all/';
+const $=id=>document.getElementById(id), alerted=new Set(), leagues={}, API='https://site.api.espn.com/apis/site/v2/sports/soccer/all/';
 let timer, matches=[], isDemo=false, audio, busy=false;
 async function api(p){const r=await fetch(API+p);if(!r.ok)throw new Error('errore '+r.status);return r.json()}
 function el(tag,text,cls){const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e}
@@ -36,14 +45,36 @@ function parse(e){
   const c=e.competitions[0].competitors, side=s=>c.find(x=>x.homeAway===s), h=side('home'), a=side('away');
   const shot=t=>t.statistics?.find(s=>s.name==='totalShots')?.displayValue;
   const x=shot(h), y=shot(a);
-  return {id:e.id,min:parseInt(e.status.displayClock)||0,home:h.team,away:a.team,gh:h.score,ga:a.score,shots:x==null||y==null?null:+x + +y};
+  const on=t=>+(t.statistics?.find(s=>s.name==='shotsOnTarget')?.displayValue||0);
+  return {id:e.id,min:parseInt(e.status.displayClock)||0,home:h.team,away:a.team,gh:h.score,ga:a.score,shots:x==null||y==null?null:+x + +y,target:on(h)+on(a)};
+}
+let hist={};
+try{hist=JSON.parse(localStorage.getItem('hist'))||{}}catch(e){}
+function record(m){
+  if(m.shots==null||!m.min)return;
+  (hist[m.id]=hist[m.id]||{})[Math.ceil(m.min/10)*10]=[m.shots,m.target];
+  if(!isDemo)try{localStorage.setItem('hist',JSON.stringify(hist))}catch(e){}
+}
+function table(m){
+  const t=el('table','');
+  const row=(c,tag)=>{const r=el('tr','');c.forEach(v=>r.append(el(tag,v)));t.append(r)};
+  row(['Minuti','Tiri totali','In porta'],'th');
+  Object.entries(hist[m.id]||{}).forEach(([k,v])=>row([`${k-10}-${k}`,v[0],v[1]],'td'));
+  return t;
+}
+async function addLeagues(){
+  await Promise.all(matches.map(async m=>{
+    if(!leagues[m.id])try{leagues[m.id]=(await api('summary?event='+m.id)).header.league.name}catch(e){}
+    m.league=leagues[m.id];
+  }));
 }
 function render(){
   matches.sort((a,b)=>isHot(b)-isHot(a));
   $('list').replaceChildren(...matches.map(m=>{
     const d=el('div','','m'+(isHot(m)?' hot':''));
-    d.append(el('b',`${m.min}’  ${m.home.displayName} ${m.gh}-${m.ga} ${m.away.displayName}`),
-      el('div',m.shots==null?'Tiri non disponibili':`Tiri totali: ${m.shots}`,'s'));
+    d.append(el('div',m.league||'Campionato non disponibile','lg'),el('b',`${m.min}’  ${m.home.displayName} ${m.gh}-${m.ga} ${m.away.displayName}`),
+      el('div',m.shots==null?'Tiri non disponibili':`Tiri totali: ${m.shots}, in porta: ${m.target}`,'s'));
+    if(m.shots!=null)d.append(table(m));
     const l=el('button','Ultime 5');l.onclick=()=>lastFive(m);d.append(l);
     if(isHot(m)&&!alerted.has(m.id)){alerted.add(m.id);beep();$('status').textContent=`Avviso: tanti tiri in ${m.home.displayName} - ${m.away.displayName}`}
     return d;
@@ -54,6 +85,7 @@ async function refresh(){
   try{
     const j=await api('scoreboard?limit=300');
     matches=(j.events||[]).filter(e=>e.status.type.state==='in').map(parse);
+    await addLeagues();matches.forEach(record);
     $('status').textContent=`Aggiornato alle ${new Date().toLocaleTimeString('it-IT')}. ${matches.length} partite live.`;
     render();
   }catch(e){$('status').textContent='Non riesco ad aggiornare: '+e.message}
@@ -82,13 +114,14 @@ async function lastFive(m){
   $('last').replaceChildren(...out);
 }
 function start(demo){
-  clearInterval(timer);isDemo=demo;alerted.clear();
+  $('home').hidden=true;$('status').hidden=false;clearInterval(timer);isDemo=demo;alerted.clear();
   audio=audio||new (window.AudioContext||window.webkitAudioContext)();audio.resume();
   if(demo){
-    matches=[{id:1,min:36,home:{displayName:'Rossi FC'},away:{displayName:'Blu United'},gh:0,ga:0,shots:14},{id:2,min:60,home:{displayName:'Verdi'},away:{displayName:'Gialli'},gh:1,ga:0,shots:11}];
-    $('status').textContent='Demo con dati inventati.';render();return;
+    matches=[{id:1,min:36,league:'Serie A (demo)',target:6,home:{displayName:'Rossi FC'},away:{displayName:'Blu United'},gh:0,ga:0,shots:14},{id:2,min:60,league:'Serie B (demo)',target:4,home:{displayName:'Verdi'},away:{displayName:'Gialli'},gh:1,ga:0,shots:11}];
+    $('status').textContent='Demo con dati inventati.';
+    hist={1:{10:[3,1],20:[7,3],30:[11,5],40:[14,6]},2:{10:[1,0],20:[3,1],30:[5,2],40:[7,2],50:[9,3],60:[11,4]}};render();return;
   }
-  matches=[];render();refresh();timer=setInterval(refresh,60000);
+  hist=isDemo?{}:hist;matches=[];render();refresh();timer=setInterval(refresh,60000);
 }
 $('go').onclick=()=>start(false);$('demo').onclick=()=>start(true);
 </script>
