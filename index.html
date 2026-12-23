@@ -29,14 +29,15 @@ table{width:100%;text-align:center;margin:8px 0;border-collapse:collapse}td,th{p
 .press .red{color:#e5322d;font-weight:800}.press .red+.bar i{background:#e5322d}
 #filters button{padding:8px;font-size:.85rem}#filters .off{background:var(--card);color:var(--ink);border:1px solid var(--mute)}
 .ext{display:inline-block;margin:6px 0 0 8px;padding:10px;border-radius:8px;background:#c8102e;color:#fff;font-weight:700;text-decoration:none}
+#home #selh,#filters button[data-f="sel"]{background:#5cc8ff;color:#06263a;border:0;font-weight:700}
 </style>
 </head>
 <body>
 <section id="home"><div class="ball">⚽</div><h1>Radar tiri</h1>
 <p>Le partite in diretta, con tiri totali e tiri in porta. Ti avviso quando il ritmo si alza.</p>
-<button id="go">Guarda le partite live</button><button id="demo">Prova la demo</button></section>
+<button id="go">Guarda le partite live</button><button id="selh">Partite selezionate</button><button id="demo">Prova la demo</button></section>
 <p class="s" id="status" hidden></p>
-<div class="row" id="filters" hidden><button data-f="all">Tutte</button><button class="off" data-f="on">In porta ogni 7’</button><button class="off" data-f="ten">3 tiri in 10’</button><button data-f="old">Storico 3 giorni</button></div>
+<div class="row" id="filters" hidden><button data-f="all">Tutte</button><button class="off" data-f="on">In porta ogni 7’</button><button class="off" data-f="ten">3 tiri in 10’</button><button data-f="old">Storico 3 giorni</button><button data-f="sel">Partite selezionate</button></div>
 <div id="list"></div>
 <dialog id="dlg"><div id="last"></div><button onclick="dlg.close()">Chiudi</button></dialog>
 <script>
@@ -116,12 +117,24 @@ function save(){
   matches.forEach(m=>{
     const old=archive[m.id];
     archive[m.id]={at:Date.now(),name:`${m.home.displayName} ${m.gh}-${m.ga} ${m.away.displayName}`,league:m.league||'',min:m.min,
-      shots:m.shots,target:m.target,alert:!!(old&&old.alert)||isHot(m),rows:hist[m.id]||{}};
+      shots:m.shots,target:m.target,t:m.shots==null?null:m.t,sel:old?.sel,alert:!!(old&&old.alert)||isHot(m),rows:hist[m.id]||{}};
   });
   purge();
   try{localStorage.setItem('archive',JSON.stringify(archive))}catch(e){$('status').textContent='Memoria piena: storico non salvato.'}
 }
-async function showArchive(){
+function reasons(x){
+  const r=new Set(x.sel||[]);
+  if(x.alert)r.add('1 tiro ogni 3’');
+  if(x.shots!=null){
+    const min=x.min||90;
+    if(min>=10&&x.shots*3>min)r.add('1 tiro ogni 3’');
+    if(min>=10&&x.target>0&&x.target*7>=min)r.add('in porta ogni 7’');
+  }
+  const rows=x.rows||{};
+  for(const k in rows){const p=+k===10?[0]:rows[k-10];if(p&&rows[k][0]-p[0]>=3)r.add('3 tiri in 10’')}
+  return [...r];
+}
+async function showArchive(onlySel){
   purge();
   $('last').replaceChildren(el('p','Carico…'));$('dlg').showModal();
   const merged={...archive};
@@ -129,7 +142,9 @@ async function showArchive(){
   try{
     const r=await fetch('https://raw.githubusercontent.com/robyfan/Radar-tiri/dati/data.json',{cache:'no-store'});
     if(!r.ok)throw 0;
-    for(const [id,c] of Object.entries(await r.json())){
+    const cloud=Object.entries(await r.json());
+    if(cloud.length)note=`Raccolta automatica attiva. Ultimo dato: ${new Date(Math.max(...cloud.map(c=>c[1].at))).toLocaleString('it-IT')}.`;
+    for(const [id,c] of cloud){
       const l=merged[id];
       if(Date.now()-c.at>3*864e5)continue;
       merged[id]=l?{...(c.done||c.at>l.at?c:l),rows:{...c.rows,...l.rows},alert:c.alert||l.alert}:c;
@@ -144,20 +159,27 @@ async function showArchive(){
         if(e.status.type.state!=='post'||!e.status.type.completed)continue;
         const m=parse(e), old=merged[e.id];
         merged[e.id]={...old,id:e.id,done:true,at:Date.parse(e.date),league:old?.league||leagues[e.id]||'',min:m.min,
-          shots:m.shots,target:m.shots==null?0:m.target,rows:old?.rows||{},alert:!!old?.alert,
+          shots:m.shots,target:m.shots==null?0:m.target,t:m.shots==null?null:m.t,rows:old?.rows||{},alert:!!old?.alert,
           name:`${m.home.displayName} ${m.gh}-${m.ga} ${m.away.displayName}`};
       }
     }catch(err){failed++}
   }));
   if(failed)note+=` Non ho scaricato ${failed} giorni su 4: riprova.`;
   for(const id in merged)merged[id].id=id;
-  const all=Object.values(merged).sort((a,b)=>b.at-a.at), out=[el('h3','Ultimi 3 giorni'),el('p',note,'s')];
+  const all=Object.values(merged).filter(x=>!onlySel||reasons(x).length).sort((a,b)=>b.at-a.at), out=[el('h3',onlySel?'Partite selezionate':'Ultimi 3 giorni'),el('p',note,'s')];
   if(!all.length)out.push(el('p','Ancora nessuna partita salvata.'));
+  let lastDay='';
   all.forEach(x=>{
+    const day=new Date(x.at).toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long'});
+    if(day!==lastDay){out.push(el('h4',day));lastDay=day}
     const d=el('details','');
     d.append(el('summary',`${x.alert?'🔔 ':''}${new Date(x.at).toLocaleDateString('it-IT')}: ${x.name}`),
       el('div',`${x.league||'Campionato: carico…'}`,'s'),
       el('div',x.shots==null?'Tiri non disponibili':`Tiri: ${x.shots}, in porta: ${x.target}`));
+    const why=reasons(x);
+    if(why.length)d.append(el('div','Selezionata per: '+why.join(', '),'lg'));
+    if(x.t)d.append(el('div',`Casa-ospiti: tiri ${x.t[0]}-${x.t[3]}, in porta ${x.t[1]}-${x.t[4]}, corner ${x.t[2]}-${x.t[5]}`));
+    if(!x.done)d.append(el('div','Risultato non ancora finale','s'));
     let end=0,s=0,t=0;
     Object.entries(x.rows).forEach(([k,v])=>{d.append(el('div',`${end}-${k}: ${Math.max(0,v[0]-s)} tiri, ${Math.max(0,v[1]-t)} in porta`,'s'));end=k;s=v[0];t=v[1]});
     d.ontoggle=async()=>{
@@ -175,8 +197,9 @@ async function showArchive(){
 }
 document.querySelectorAll('#filters button').forEach(b=>b.onclick=()=>{
   if(b.dataset.f==='old'){showArchive();return}
+  if(b.dataset.f==='sel'){showArchive(true);return}
   filter=b.dataset.f;
-  document.querySelectorAll('#filters button').forEach(x=>x.className=x===b||x.dataset.f==='old'?'':'off');
+  document.querySelectorAll('#filters button').forEach(x=>x.className=x===b||x.dataset.f==='old'||x.dataset.f==='sel'?'':'off');
   render();
 });
 function render(){
@@ -237,6 +260,7 @@ function start(demo){
   }
   if(!isDemo){delete hist[1];delete hist[2];delete snaps[1];delete snaps[2]}matches=[];render();refresh();timer=setInterval(refresh,60000);
 }
+$('selh').onclick=()=>{isDemo=false;showArchive(true)};
 $('go').onclick=()=>start(false);$('demo').onclick=()=>start(true);
 </script>
 </body>
