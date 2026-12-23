@@ -28,6 +28,7 @@ table{width:100%;text-align:center;margin:8px 0;border-collapse:collapse}td,th{p
 .bar{height:10px;background:#8884;border-radius:5px;overflow:hidden;margin:2px 0 8px}.bar i{display:block;height:100%;background:var(--pitch)}
 .press .red{color:#e5322d;font-weight:800}.press .red+.bar i{background:#e5322d}
 #filters button{padding:8px;font-size:.85rem}#filters .off{background:var(--card);color:var(--ink);border:1px solid var(--mute)}
+.ext{display:inline-block;margin:6px 0 0 8px;padding:10px;border-radius:8px;background:#c8102e;color:#fff;font-weight:700;text-decoration:none}
 </style>
 </head>
 <body>
@@ -162,6 +163,8 @@ function render(){
       el('div',m.shots==null?'Tiri non disponibili':`Tiri totali: ${m.shots}, in porta: ${m.target}`,'s'));
     if(m.shots!=null)d.append(pressure(m),table(m));
     const l=el('button','Ultime 5');l.onclick=()=>lastFive(m);d.append(l);
+    const dr=el('a','Cerca su Diretta','ext');dr.href='https://www.google.com/search?q='+encodeURIComponent(`diretta.it ${m.home.displayName} ${m.away.displayName}`);dr.target='_blank';dr.rel='noopener';d.append(dr);
+    const es=el('a','Partita su ESPN','ext');es.href='https://www.espn.com/soccer/match/_/gameId/'+m.id;es.target='_blank';es.rel='noopener';d.append(es);
     if(isHot(m)&&!alerted.has(m.id)){alerted.add(m.id);beep();$('status').textContent=`Avviso: tanti tiri in ${m.home.displayName} - ${m.away.displayName}`}
     return d;
   }));
