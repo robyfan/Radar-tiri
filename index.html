@@ -34,6 +34,7 @@ table{width:100%;text-align:center;margin:8px 0;border-collapse:collapse}td,th{p
 .dom{display:flex;height:12px;border-radius:6px;overflow:hidden;background:#8884;margin:6px 0}.dom i{background:var(--pitch)}.dom u{background:#5cc8ff}.dom .red{background:#e5322d}
 .tag{display:inline-block;background:var(--hot);color:#10261c;border-radius:20px;padding:2px 9px;margin:2px 4px 2px 0;font-size:.8rem;font-weight:700}
 .nums{display:flex;justify-content:space-between;font-size:.85rem;color:var(--mute)}
+.xgl{text-align:center;font-weight:800;font-size:1.25rem}
 </style>
 </head>
 <body>
@@ -105,7 +106,7 @@ let manual={};
 try{manual=JSON.parse(localStorage.getItem('xg'))||{}}catch(e){}
 function xgBox(m){
   const box=el('div','');
-  box.append(el('div',`xG stimati: ${xg(m.t[0],m.t[1])} - ${xg(m.t[3],m.t[4])}`));
+  box.append(el('div',`xG stimati: ${liveXg(m,0)} - ${liveXg(m,1)}`));
   const row=el('div','xG letti su Diretta: ','s');
   [0,1].forEach(i=>{
     const f=el('input','');f.inputMode='decimal';f.size=4;f.placeholder=i?'Ospiti':'Casa';
@@ -253,6 +254,9 @@ function scan(m,card){
     const n=el('div','','nums');
     n.append(el('span',`${p.pc}%`),el('span',`Tiri ${m.t[0]}-${m.t[3]} · Porta ${m.t[1]}-${m.t[4]} · Corner ${m.t[2]}-${m.t[5]}`),el('span',`${100-p.pc}%`));
     s.append(bar,n);
+    s.append(el('div',`xG ${liveXg(m,0)} - ${liveXg(m,1)}`,'xgl'));
+    const z=zones[m.id]?.z;
+    s.append(el('div',z&&(located(z[0])||located(z[1]))?`In area ${z[0].in+z[0].six+z[0].pen}-${z[1].in+z[1].six+z[1].pen} · Fuori area ${z[0].out}-${z[1].out}`:'In area / fuori area: non disponibili','s'));
     const tags=el('div','');
     if(isHot(m))tags.append(el('span','1 tiro ogni 3’','tag'));
     if(byTarget(m))tags.append(el('span','In porta ogni 7’','tag'));
@@ -261,6 +265,31 @@ function scan(m,card){
   }else s.append(el('div','Statistiche non disponibili','s'));
   d.append(s);[...card.children].slice(2).forEach(c=>d.append(c));
   card.replaceChildren(d);return card;
+}
+const zones={};
+function readShots(list,home,away){
+  const z=[{in:0,out:0,pen:0,six:0},{in:0,out:0,pen:0,six:0}];
+  for(const c of list||[]){
+    const t=c.text||'';
+    if(!/^(Attempt|Goal!|Penalty (saved|missed))|hits the/.test(t)||/own goal/i.test(t))continue;
+    const i=t.includes('('+home+')')?0:t.includes('('+away+')')?1:-1;
+    if(i<0)continue;
+    if(/penalty (saved|missed)|converts the penalty/i.test(t))z[i].pen++;
+    else if(/outside the box|long range|35 yards/i.test(t))z[i].out++;
+    else if(/six yard box|very close range/i.test(t))z[i].six++;
+    else if(/(of|in|inside) the box|difficult angle/i.test(t))z[i].in++;
+  }
+  return z;
+}
+async function addZones(){
+  await Promise.all(matches.filter(m=>m.shots>0&&zones[m.id]?.key!==m.shots).map(async m=>{
+    try{zones[m.id]={key:m.shots,z:readShots((await api('summary?event='+m.id)).commentary,m.home.displayName,m.away.displayName)}}catch(e){}
+  }));
+}
+const located=z=>z&&z.in+z.out+z.pen+z.six>0;
+function liveXg(m,i){
+  const z=zones[m.id]?.z[i];
+  return located(z)?(0.76*z.pen+0.35*z.six+0.12*z.in+0.03*z.out).toFixed(2):xg(m.t[i*3],m.t[i*3+1]);
 }
 function render(){
   if(document.activeElement?.inputMode==='decimal')return;
@@ -284,7 +313,7 @@ async function refresh(){
   try{
     const j=await api('scoreboard?limit=300');
     matches=(j.events||[]).filter(e=>e.status.type.state==='in').map(parse);
-    await addLeagues();matches.forEach(record);matches.forEach(snap);save();
+    await addLeagues();await addZones();matches.forEach(record);matches.forEach(snap);save();
     $('status').textContent=`Aggiornato alle ${new Date().toLocaleTimeString('it-IT')}. ${matches.length} partite live.`;
     render();
   }catch(e){$('status').textContent='Non riesco ad aggiornare: '+e.message}
