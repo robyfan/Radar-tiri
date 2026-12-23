@@ -43,7 +43,7 @@ table{width:100%;text-align:center;margin:8px 0;border-collapse:collapse}td,th{p
 <p>Le partite in diretta, con tiri totali e tiri in porta. Ti avviso quando il ritmo si alza.</p>
 <button id="go">Guarda le partite live</button><button id="selh">Partite selezionate</button><button id="demo">Prova la demo</button></section>
 <p class="s" id="status" hidden></p>
-<div class="row" id="filters" hidden><button data-f="all">Tutte</button><button class="off" data-f="on">In porta ogni 7’</button><button class="off" data-f="ten">3 tiri in 10’</button><button data-f="old">Storico 3 giorni</button><button data-f="sel">Partite selezionate</button></div>
+<div class="row" id="filters" hidden><button data-f="all">Tutte</button><button class="off" data-f="on">In porta ogni 7’</button><button class="off" data-f="ten">3 tiri in 10’</button><button data-f="old">Storico 3 giorni</button><button data-f="sel">Partite selezionate</button><select id="win"><option value="10">Ritmo: 10 min</option><option value="20">Ritmo: 20 min</option></select></div>
 <div id="list"></div>
 <dialog id="dlg"><div id="last"></div><button onclick="dlg.close()">Chiudi</button></dialog>
 <script>
@@ -119,7 +119,7 @@ function pressure(m){
   const from=r.full?m.min-r.span:0, h=pts(0)+dcount(m.id,0,from), a=pts(3)+dcount(m.id,1,from), box=el('div','','press');
   box.append(el('div',r.full?`Pressione ultimi ${r.span} minuti`:'Pressione da inizio partita','s'));
   [[m.home,h],[m.away,a]].forEach(([team,p])=>{
-    const pc=Math.round(100*(p+3)/(h+a+6)), bar=el('div','','bar'), fill=el('i','');
+    const pc=Math.round(100*(p+8)/(h+a+16)), bar=el('div','','bar'), fill=el('i','');
     fill.style.width=pc+'%';bar.append(fill);
     box.append(el('div',`${team.displayName}: ${pc}% (${p} punti)`,r.full&&pc>60&&p>=6?'red':''),bar);
   });
@@ -227,17 +227,22 @@ function side(m){
   const r=recent(m), from=r.full?m.min-r.span:0;
   const pts=i=>3*r.d[i+1]+2*Math.max(0,r.d[i]-r.d[i+1])+r.d[i+2];
   const h=pts(0)+dcount(m.id,0,from), a=pts(3)+dcount(m.id,1,from);
-  const pc=Math.round(100*(h+3)/(h+a+6));
+  const pc=Math.round(100*(h+8)/(h+a+16));
   return {pc,act:h+a,redH:r.full&&pc>60&&h>=6,redA:r.full&&pc<40&&a>=6};
 }
+let win=10;
+try{win=+localStorage.getItem('win')||10}catch(e){}
 function rhythm(m){
-  const t=m.t, act=1.5*(t[1]+t[4])+(t[0]+t[3])+(t[2]+t[5]);
-  const x=act/(0.60*Math.max(m.min,10));
-  return Math.max(1,Math.min(99,Math.round(99*x*x/(x*x+1))));
+  const act=t=>1.5*(t[1]+t[4])+(t[0]+t[3])+(t[2]+t[5]);
+  const s=snaps[m.id]||[];
+  const base=[...s].reverse().find(x=>x.min<=m.min-win)||s[0];
+  const span=base?m.min-base.min:0, ok=span>=win-2;
+  const x=ok?Math.max(0,act(m.t)-act(base.t))/(0.60*span):act(m.t)/(0.60*Math.max(m.min,10));
+  return {v:Math.max(1,Math.min(99,Math.round(99*x*x/(x*x+1)))),label:ok?`ultimi ${span}’`:'da inizio'};
 }
-function ritmoBadge(v){
+function ritmoBadge({v,label}){
   const d=el('div','','ritmo');
-  d.append(el('span',String(v),v>=60?'hi':v<=35?'lo':''),el('small',v>=60?' Ritmo alto':v<=35?' Ritmo basso':' Ritmo medio'));
+  d.append(el('span',String(v),v>=60?'hi':v<=35?'lo':''),el('small',(v>=60?' Ritmo alto':v<=35?' Ritmo basso':' Ritmo medio')+` (${label})`));
   return d;
 }
 function scan(m,card){
@@ -348,6 +353,7 @@ function start(demo){
   if(!isDemo){delete hist[1];delete hist[2];delete snaps[1];delete snaps[2]}matches=[];render();refresh();timer=setInterval(refresh,60000);
 }
 $('selh').onclick=()=>{isDemo=false;showArchive(true)};
+$('win').value=win;$('win').onchange=()=>{win=+$('win').value;try{localStorage.setItem('win',win)}catch(e){};render()};
 $('go').onclick=()=>start(false);$('demo').onclick=()=>start(true);
 </script>
 </body>
