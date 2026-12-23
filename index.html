@@ -231,8 +231,8 @@ function side(m){
   return {pc,act:h+a,redH:r.full&&pc>60&&h>=6,redA:r.full&&pc<40&&a>=6};
 }
 function rhythm(m){
-  const t=m.t, act=2*(t[1]+t[4])+(t[0]+t[3])+(t[2]+t[5]);
-  const x=act/(0.40*Math.max(m.min,10));
+  const t=m.t, act=1.5*(t[1]+t[4])+(t[0]+t[3])+(t[2]+t[5]);
+  const x=act/(0.60*Math.max(m.min,10));
   return Math.max(1,Math.min(99,Math.round(99*x*x/(x*x+1))));
 }
 function ritmoBadge(v){
