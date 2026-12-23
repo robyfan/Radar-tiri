@@ -30,6 +30,10 @@ table{width:100%;text-align:center;margin:8px 0;border-collapse:collapse}td,th{p
 #filters button{padding:8px;font-size:.85rem}#filters .off{background:var(--card);color:var(--ink);border:1px solid var(--mute)}
 .ext{display:inline-block;margin:6px 0 0 8px;padding:10px;border-radius:8px;background:#c8102e;color:#fff;font-weight:700;text-decoration:none}
 #home #selh,#filters button[data-f="sel"]{background:#5cc8ff;color:#06263a;border:0;font-weight:700}
+.m summary{list-style:none;cursor:pointer}.m summary b{font-size:1.05rem}
+.dom{display:flex;height:12px;border-radius:6px;overflow:hidden;background:#8884;margin:6px 0}.dom i{background:var(--pitch)}.dom u{background:#5cc8ff}.dom .red{background:#e5322d}
+.tag{display:inline-block;background:var(--hot);color:#10261c;border-radius:20px;padding:2px 9px;margin:2px 4px 2px 0;font-size:.8rem;font-weight:700}
+.nums{display:flex;justify-content:space-between;font-size:.85rem;color:var(--mute)}
 </style>
 </head>
 <body>
@@ -96,9 +100,35 @@ function recent(m){
 }
 const byTarget=m=>m.shots!=null&&m.target>0&&m.target*7>=m.min;
 const byTen=m=>{if(m.shots==null)return false;const r=recent(m);return r.full&&r.d[0]+r.d[3]>=3};
+const xg=(shots,on)=>(0.25*on+0.05*Math.max(0,shots-on)).toFixed(2);
+let manual={};
+try{manual=JSON.parse(localStorage.getItem('xg'))||{}}catch(e){}
+function xgBox(m){
+  const box=el('div','');
+  box.append(el('div',`xG stimati: ${xg(m.t[0],m.t[1])} - ${xg(m.t[3],m.t[4])}`));
+  const row=el('div','xG letti su Diretta: ','s');
+  [0,1].forEach(i=>{
+    const f=el('input','');f.inputMode='decimal';f.size=4;f.placeholder=i?'Ospiti':'Casa';
+    f.value=manual[m.id]?.[i]||'';
+    f.onchange=()=>{(manual[m.id]=manual[m.id]||['',''])[i]=f.value;try{localStorage.setItem('xg',JSON.stringify(manual))}catch(e){}};
+    row.append(f);
+  });
+  box.append(row);return box;
+}
+let danger={};
+try{danger=JSON.parse(localStorage.getItem('danger'))||{}}catch(e){}
+const dcount=(id,i,from=-1)=>(danger[id]||[]).filter(d=>d[1]===i&&d[0]>=from).length;
+function saveDanger(){if(!isDemo)try{localStorage.setItem('danger',JSON.stringify(danger))}catch(e){}}
+function dangerBox(m){
+  const box=el('div',''), row=el('div','','row');
+  box.append(el('div',`Attacchi pericolosi (contati da te): ${dcount(m.id,0)} - ${dcount(m.id,1)}`));
+  ['+1 Casa','+1 Ospiti'].forEach((n,i)=>{const b=el('button',n);b.onclick=()=>{(danger[m.id]=danger[m.id]||[]).push([m.min,i]);saveDanger();render()};row.append(b)});
+  const u=el('button','Annulla');u.onclick=()=>{danger[m.id]?.pop();saveDanger();render()};row.append(u);
+  box.append(row);return box;
+}
 function pressure(m){
   const r=recent(m), d=r.d, pts=i=>3*d[i+1]+2*Math.max(0,d[i]-d[i+1])+d[i+2];
-  const h=pts(0), a=pts(3), box=el('div','','press');
+  const from=r.full?m.min-r.span:0, h=pts(0)+dcount(m.id,0,from), a=pts(3)+dcount(m.id,1,from), box=el('div','','press');
   box.append(el('div',r.full?`Pressione ultimi ${r.span} minuti`:'Pressione da inizio partita','s'));
   [[m.home,h],[m.away,a]].forEach(([team,p])=>{
     const pc=Math.round(100*(p+3)/(h+a+6)), bar=el('div','','bar'), fill=el('i','');
@@ -178,6 +208,9 @@ async function showArchive(onlySel){
       el('div',x.shots==null?'Tiri non disponibili':`Tiri: ${x.shots}, in porta: ${x.target}`));
     const why=reasons(x);
     if(why.length)d.append(el('div','Selezionata per: '+why.join(', '),'lg'));
+    if(x.t)d.append(el('div',`xG stimati: ${xg(x.t[0],x.t[1])} - ${xg(x.t[3],x.t[4])}`));
+    if(danger[x.id])d.append(el('div',`Attacchi pericolosi contati: ${dcount(x.id,0)} - ${dcount(x.id,1)}`));
+    if(manual[x.id])d.append(el('div',`xG inseriti da te: ${manual[x.id][0]||'?'} - ${manual[x.id][1]||'?'}`));
     if(x.t)d.append(el('div',`Casa-ospiti: tiri ${x.t[0]}-${x.t[3]}, in porta ${x.t[1]}-${x.t[4]}, corner ${x.t[2]}-${x.t[5]}`));
     if(!x.done)d.append(el('div','Risultato non ancora finale','s'));
     let end=0,s=0,t=0;
@@ -202,19 +235,48 @@ document.querySelectorAll('#filters button').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('#filters button').forEach(x=>x.className=x===b||x.dataset.f==='old'||x.dataset.f==='sel'?'':'off');
   render();
 });
+const opened=new Set();
+function side(m){
+  const r=recent(m), from=r.full?m.min-r.span:0;
+  const pts=i=>3*r.d[i+1]+2*Math.max(0,r.d[i]-r.d[i+1])+r.d[i+2];
+  const h=pts(0)+dcount(m.id,0,from), a=pts(3)+dcount(m.id,1,from);
+  const pc=Math.round(100*(h+3)/(h+a+6));
+  return {pc,act:h+a,redH:r.full&&pc>60&&h>=6,redA:r.full&&pc<40&&a>=6};
+}
+function scan(m,card){
+  const d=el('details',''), s=el('summary','');
+  d.open=opened.has(m.id);d.ontoggle=()=>d.open?opened.add(m.id):opened.delete(m.id);
+  s.append(el('div',`${m.min}’  ${m.league||''}`,'lg'),el('b',`${m.home.displayName} ${m.gh}-${m.ga} ${m.away.displayName}`));
+  if(m.shots!=null){
+    const p=side(m), bar=el('div','','dom'), H=el('i','',p.redH?'red':''), A=el('u','',p.redA?'red':'');
+    H.style.width=p.pc+'%';A.style.width=(100-p.pc)+'%';bar.append(H,A);
+    const n=el('div','','nums');
+    n.append(el('span',`${p.pc}%`),el('span',`Tiri ${m.t[0]}-${m.t[3]} · Porta ${m.t[1]}-${m.t[4]} · Corner ${m.t[2]}-${m.t[5]}`),el('span',`${100-p.pc}%`));
+    s.append(bar,n);
+    const tags=el('div','');
+    if(isHot(m))tags.append(el('span','1 tiro ogni 3’','tag'));
+    if(byTarget(m))tags.append(el('span','In porta ogni 7’','tag'));
+    if(byTen(m))tags.append(el('span','3 tiri in 10’','tag'));
+    s.append(tags);
+  }else s.append(el('div','Statistiche non disponibili','s'));
+  d.append(s);[...card.children].slice(2).forEach(c=>d.append(c));
+  card.replaceChildren(d);return card;
+}
 function render(){
-  matches.sort((a,b)=>isHot(b)-isHot(a));
+  if(document.activeElement?.inputMode==='decimal')return;
+  const score=m=>m.shots==null?-1:[isHot(m),byTarget(m),byTen(m)].filter(Boolean).length*1000+side(m).act;
+  matches.sort((a,b)=>score(b)-score(a));
   const shown=matches.filter(m=>filter==='on'?byTarget(m):filter==='ten'?byTen(m):true);
   $('list').replaceChildren(...(shown.length?[]:[el('p',filter==='ten'?'Nessuna partita. Servono circa 10 minuti di app aperta.':'Nessuna partita.','s')]),...shown.map(m=>{
     const d=el('div','','m'+(isHot(m)?' hot':''));
     d.append(el('div',m.league||'Campionato non disponibile','lg'),el('b',`${m.min}’  ${m.home.displayName} ${m.gh}-${m.ga} ${m.away.displayName}`),
       el('div',m.shots==null?'Tiri non disponibili':`Tiri totali: ${m.shots}, in porta: ${m.target}`,'s'));
-    if(m.shots!=null)d.append(pressure(m),table(m));
+    if(m.shots!=null)d.append(xgBox(m),dangerBox(m),pressure(m),table(m));
     const l=el('button','Ultime 5');l.onclick=()=>lastFive(m);d.append(l);
     const dr=el('a','Cerca su Diretta','ext');dr.href='https://www.google.com/search?q='+encodeURIComponent(`diretta.it ${m.home.displayName} ${m.away.displayName}`);dr.target='_blank';dr.rel='noopener';d.append(dr);
     const es=el('a','Partita su ESPN','ext');es.href='https://www.espn.com/soccer/match/_/gameId/'+m.id;es.target='_blank';es.rel='noopener';d.append(es);
     if(isHot(m)&&!alerted.has(m.id)){alerted.add(m.id);beep();$('status').textContent=`Avviso: tanti tiri in ${m.home.displayName} - ${m.away.displayName}`}
-    return d;
+    return scan(m,d);
   }));
 }
 async function refresh(){
