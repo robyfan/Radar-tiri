@@ -232,7 +232,7 @@ function side(m){
 }
 function rhythm(m){
   const t=m.t, act=2*(t[1]+t[4])+(t[0]+t[3])+(t[2]+t[5]);
-  const x=act/(0.44*Math.max(m.min,10));
+  const x=act/(0.40*Math.max(m.min,10));
   return Math.max(1,Math.min(99,Math.round(99*x*x/(x*x+1))));
 }
 function ritmoBadge(v){
