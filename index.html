@@ -135,17 +135,42 @@ async function showArchive(){
       merged[id]=l?{...(c.done||c.at>l.at?c:l),rows:{...c.rows,...l.rows},alert:c.alert||l.alert}:c;
     }
   }catch(e){note='Dati automatici non disponibili: vedi solo quelli di questo dispositivo.'}
+  let failed=0;
+  await Promise.all([0,1,2,3].map(async n=>{
+    const day=new Date();day.setDate(day.getDate()-n);
+    const code=''+day.getFullYear()+String(day.getMonth()+1).padStart(2,'0')+String(day.getDate()).padStart(2,'0');
+    try{
+      for(const e of (await api(`scoreboard?dates=${code}&limit=500`)).events||[]){
+        if(e.status.type.state!=='post'||!e.status.type.completed)continue;
+        const m=parse(e), old=merged[e.id];
+        merged[e.id]={...old,id:e.id,done:true,at:Date.parse(e.date),league:old?.league||leagues[e.id]||'',min:m.min,
+          shots:m.shots,target:m.shots==null?0:m.target,rows:old?.rows||{},alert:!!old?.alert,
+          name:`${m.home.displayName} ${m.gh}-${m.ga} ${m.away.displayName}`};
+      }
+    }catch(err){failed++}
+  }));
+  if(failed)note+=` Non ho scaricato ${failed} giorni su 4: riprova.`;
+  for(const id in merged)merged[id].id=id;
   const all=Object.values(merged).sort((a,b)=>b.at-a.at), out=[el('h3','Ultimi 3 giorni'),el('p',note,'s')];
   if(!all.length)out.push(el('p','Ancora nessuna partita salvata.'));
   all.forEach(x=>{
     const d=el('details','');
     d.append(el('summary',`${x.alert?'🔔 ':''}${new Date(x.at).toLocaleDateString('it-IT')}: ${x.name}`),
-      el('div',`${x.league}. Ultimo dato al ${x.min}’`,'s'),
+      el('div',`${x.league||'Campionato: carico…'}`,'s'),
       el('div',x.shots==null?'Tiri non disponibili':`Tiri: ${x.shots}, in porta: ${x.target}`));
     let end=0,s=0,t=0;
     Object.entries(x.rows).forEach(([k,v])=>{d.append(el('div',`${end}-${k}: ${Math.max(0,v[0]-s)} tiri, ${Math.max(0,v[1]-t)} in porta`,'s'));end=k;s=v[0];t=v[1]});
+    d.ontoggle=async()=>{
+      if(!d.open||x.league)return;
+      const line=d.children[1];
+      try{x.league=(await api('summary?event='+x.id)).header.league.name;line.textContent=x.league}
+      catch(e){line.textContent='Campionato non disponibile'}
+    };
     out.push(d);
   });
+  const search=el('input','');search.placeholder='Cerca squadra';
+  search.oninput=()=>out.forEach(o=>{if(o.tagName==='DETAILS')o.hidden=!o.children[0].textContent.toLowerCase().includes(search.value.toLowerCase())});
+  out.splice(2,0,search);
   $('last').replaceChildren(...out);
 }
 document.querySelectorAll('#filters button').forEach(b=>b.onclick=()=>{
