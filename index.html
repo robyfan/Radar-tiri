@@ -59,31 +59,23 @@ details summary{color:var(--mute);padding:8px 0}
 .grid div,.slices div{padding:4px 2px;border-radius:9px}.grid strong{font-size:.95rem}.slices strong{font-size:1.1rem}
 .slices{grid-template-columns:repeat(auto-fill,minmax(58px,1fr))}.slices small{font-size:.65rem}
 .tag{font-size:.72rem;padding:1px 8px}details summary{padding:4px 0;font-size:.85rem}
-</style>
-<style>
-:root{color-scheme:light;--bg:#eef2f7;--card:#fff;--ink:#1e293b;--mute:#64748b;--pitch:#2f5fe0;--hot:#f2b705}
-body{background:var(--bg);color:var(--ink)}
-h1{font-family:-apple-system,system-ui,sans-serif;color:var(--ink);text-align:center}
-#home{background:#fff;color:var(--ink);box-shadow:0 4px 18px #0001}#home h1{color:var(--ink);font-style:normal;font-size:2.2rem}
-#home button{background:#2f5fe0;color:#fff}#home #demo{background:#e2e8f0;color:#334155;border:0}
-#filters button.off,#filters button[data-f="old"]{background:#e2e8f0;color:#334155;border:0}
-.m,.m.hot{border-radius:22px;padding:14px;border:0;box-shadow:0 4px 18px #0f172a14}.m.hot{outline:3px solid var(--hot)}
-.m h2{font-size:1.05rem;text-align:center;margin:0 0 10px}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.team{background:#f8f9fb;border:1.5px solid #e2e8f0;border-radius:16px;padding:10px;text-align:center;min-width:0}
-.team h3{color:#2f5fe0;margin:0;font-size:1rem;overflow-wrap:anywhere}.score{font-size:2rem;font-weight:800}
-.team label{display:block;text-align:left;font-size:.8rem;font-weight:700;color:#475569;margin:6px 0 2px}
-.field{background:#fff;border:2px solid #cbd5e1;border-radius:10px;font-size:1.15rem;font-weight:800;padding:4px;color:#000}
-.field.hi{background:#fee2e2;border-color:#e5322d;color:#b91c1c}.field.mid{background:#fef3c7;border-color:#f2b705}
-.sec{text-transform:uppercase;font-size:.8rem;font-weight:800;color:var(--mute);margin:14px 0 6px}
-.box{border-radius:16px;padding:2px 14px;border:1.5px solid}
-.box.blue{background:#f0f5ff;border-color:#c3d6fb;color:#233a8b}.box.green{background:#f1fbf4;border-color:#c5efd0;color:#2d6a37}
-.line{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid #0f172a12}.line:last-child{border:0}
-.line strong{font-weight:800;text-align:right;white-space:nowrap}
+.m{border-radius:16px;padding:14px;border-left:0;border-top:4px solid transparent}.m.hot{border-top-color:var(--hot)}
+.head{justify-content:space-between;flex-direction:row-reverse}
+.board{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center;margin:8px 0}
+.board b{display:block;font-size:1rem;overflow-wrap:anywhere}.board b:last-child{text-align:right}
+.board strong{font-size:1.7rem;font-weight:800;white-space:nowrap}
+.press10{margin:10px 0;border-collapse:collapse;width:100%}
+.press10 th,.press10 td{border:0;border-bottom:1px solid #8883;padding:5px 2px;text-align:center;font-size:.9rem}
+.press10 th{color:var(--mute);font-size:.75rem;text-transform:uppercase}.press10 tr>:first-child{text-align:left;width:56%}
+.pill{display:inline-block;min-width:38px;padding:2px 8px;border-radius:20px;font-weight:800;background:#8882}
+.pill.hi{background:#e5322d;color:#fff}.pill.mid{background:#ffc928;color:#10261c}
+.cmp div{display:grid;align-items:center;grid-template-columns:52px 1fr 52px;text-align:center;padding:3px 0}
+.cmp span,.cmp small,.cap{color:var(--mute);font-size:.8rem}.cmp b{display:block}.cmp b.win{color:var(--pitch);font-size:1.1rem}
+.cap{margin-top:10px;text-transform:uppercase;font-weight:700}
 </style>
 </head>
 <body>
-<section id="home"><h1>⚽ Radar tiri</h1>
+<section id="home"><div class="ball">⚽</div><h1>Radar tiri</h1>
 <p>Le partite in diretta, con tiri totali e tiri in porta. Ti avviso quando il ritmo si alza.</p>
 <button id="go">Guarda le partite live</button><button id="selh">Partite selezionate</button><button id="demo">Prova la demo</button></section>
 <p class="s" id="status" hidden></p>
@@ -272,40 +264,52 @@ function index(m,w,i){
   const x=0.4*d(0)/(3*f)+0.4*d(1)/f+0.2*d(2)/f;
   return {v:Math.min(99,Math.round(60*x))};
 }
-function section(title,cls,rows){
-  const w=el('div','');w.append(el('div',title,'sec'));
-  const box=el('div','','box '+cls);
-  rows.forEach(([k,v])=>{const r=el('div','','line');r.append(el('span',k),el('strong',v));box.append(r)});
-  w.append(box);return w;
+function pressTable(m){
+  const t=el('table','','press10');
+  const head=el('tr','');['Pressione','10’','20’'].forEach(x=>head.append(el('th',x)));t.append(head);
+  [m.home,m.away].forEach((team,i)=>{
+    const tr=el('tr','');tr.append(el('td',team.displayName));
+    [10,20].forEach(w=>{const r=index(m,w,i), td=el('td','');td.append(el('span',r.v==null?'–':String(r.v),'pill '+(r.v==null?'':r.v>=60?'hi':r.v>=40?'mid':'lo')));tr.append(td)});
+    t.append(tr);
+  });
+  return t;
 }
-function teamBox(m,i){
-  const team=i?m.away:m.home, box=el('div','','team');
-  box.append(el('h3',team.displayName),el('div',String(i?m.ga:m.gh),'score'));
-  if(m.shots==null)return box;
-  const add=(label,v,cls='')=>box.append(el('label',label),el('div',String(v),'field '+cls));
-  add('Tiri',m.t[i*3]);add('In porta',m.t[i*3+1]);add('Corner',m.t[i*3+2]);
-  const c=zones[m.id], z=c&&(located(c.z[0])||located(c.z[1]))?c.z[i]:null;
-  add('In area',z?z.in+z.six+z.pen:'–');add('Da fuori',z?z.out:'–');
-  [10,20].forEach(w=>{const r=index(m,w,i);add(`Pressione ${w}’`,r.v==null?'…':r.v,r.v==null?'':r.v>=60?'hi':r.v>=40?'mid':'')});
+function statRows(m){
+  const box=el('div','','cmp'), c=zones[m.id], ok=c&&(located(c.z[0])||located(c.z[1]));
+  const rows=[['Tiri',m.t[0],m.t[3]],['In porta',m.t[1],m.t[4]],['Corner',m.t[2],m.t[5]]];
+  if(ok)rows.push(['In area',...c.z.map(z=>z.in+z.six+z.pen)],['Da fuori',...c.z.map(z=>z.out)]);
+  rows.push(['xG stimati',liveXg(m,0),liveXg(m,1)]);
+  rows.forEach(([k,x,y])=>{const r=el('div','');r.append(el('b',String(x),+x>+y?'win':''),el('span',k),el('b',String(y),+y>+x?'win':''));box.append(r)});
+  if(!ok)box.append(el('small',c?.n?'Area / fuori: cronaca non riconosciuta':'Area / fuori: non disponibili'));
   return box;
+}
+function slices(m){
+  const wrap=el('div',''), row=el('div','','slices');
+  let end=0, s=0, t=0;
+  Object.entries(hist[m.id]||{}).forEach(([k,v])=>{
+    const c=el('div','');
+    c.append(el('small',`${end}-${k}’`),el('strong',String(Math.max(0,v[0]-s))),el('small',`${Math.max(0,v[1]-t)} in porta`));
+    row.append(c);end=k;s=v[0];t=v[1];
+  });
+  wrap.append(el('div','Tiri ogni 10 minuti','cap'),row);return wrap;
 }
 function scan(m,card){
   const d=el('details',''), sum=el('summary','Altri dettagli');
   d.open=opened.has(m.id);d.ontoggle=()=>d.open?opened.add(m.id):opened.delete(m.id);
-  const teams=el('div','','two');teams.append(teamBox(m,0),teamBox(m,1));
-  const out=[el('h2',`⚽ ${m.min}’ · ${m.league||'Partita live'}`),teams];
+  const top=el('div','','head');top.append(el('span',`${m.min}’`,'min'),el('span',m.league||'','lg'));
+  const score=el('div','','board');
+  score.append(el('b',m.home.displayName),el('strong',`${m.gh} - ${m.ga}`),el('b',m.away.displayName));
+  const out=[top,score];
   if(m.shots==null)out.push(el('div','Statistiche non disponibili','s'));
   else{
+    const p=side(m), bar=el('div','','dom'), H=el('i','',p.redH?'red':''), A=el('u','',p.redA?'red':'');
+    H.style.width=p.pc+'%';A.style.width=(100-p.pc)+'%';bar.append(H,A);
+    const n=el('div','','nums');n.append(el('span',`${p.pc}%`),el('span','dominio'),el('span',`${100-p.pc}%`));
     const tags=el('div','');
     if(isHot(m))tags.append(el('span','1 tiro ogni 3’','tag'));
     if(byTarget(m))tags.append(el('span','In porta ogni 7’','tag'));
     if(byTen(m))tags.append(el('span','3 tiri in 10’','tag'));
-    const p=side(m);
-    out.push(tags,section('Dominio','blue',[[m.home.displayName,p.pc+'%'],[m.away.displayName,(100-p.pc)+'%']]));
-    let end=0,s=0,t=0;
-    const rows=Object.entries(hist[m.id]||{}).map(([k,v])=>{const row=[`${end}-${k}’`,`${Math.max(0,v[0]-s)} tiri · ${Math.max(0,v[1]-t)} in porta`];end=k;s=v[0];t=v[1];return row});
-    const x=+liveXg(m,0), y=+liveXg(m,1), f=n=>n.toFixed(2).replace('.',',');
-    out.push(section('Tiri ogni 10 minuti','blue',rows),section('Gol attesi (stima)','green',[[m.home.displayName,f(x)],[m.away.displayName,f(y)],['Totale match',f(x+y)]]));
+    out.push(bar,n,pressTable(m),statRows(m),slices(m),tags);
   }
   const sg=el('a','ScanGoal','ext');sg.href='https://scangoal.com/';sg.target='_blank';sg.rel='noopener';
   d.append(sum,...[...card.children].slice(2),sg);
