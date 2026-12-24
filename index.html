@@ -48,6 +48,17 @@ body{font-family:-apple-system,system-ui,sans-serif}
 .rit strong{font-size:2.4rem;line-height:1.1}.rit .hi{background:#e5322d;color:#fff}.rit .mid{background:#ffc928;color:#10261c}.rit .lo{background:#5d7266;color:#fff}
 details summary{color:var(--mute);padding:8px 0}
 .grid.area{grid-template-columns:1fr 1fr}
+.m{padding:10px 12px;margin:8px 0}.head{margin-bottom:2px}.teams div{font-size:1.05rem}
+.dom{height:8px;margin:5px 0 2px}.nums{font-size:.75rem}
+.grid,.rit,.slices{gap:5px;margin:5px 0}
+.rit>div{padding:4px 6px}.rit>div>small{font-weight:700}
+.rit div div{flex-direction:row;align-items:center;justify-content:space-between;gap:4px;padding:1px 7px;margin-top:3px;border-radius:8px}
+.rit div div small{font-size:.75rem;color:inherit;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}
+.rit div div small+strong+small{font-size:.65rem;white-space:nowrap;flex-shrink:0}
+.rit strong{font-size:1.2rem}
+.grid div,.slices div{padding:4px 2px;border-radius:9px}.grid strong{font-size:.95rem}.slices strong{font-size:1.1rem}
+.slices{grid-template-columns:repeat(auto-fill,minmax(58px,1fr))}.slices small{font-size:.65rem}
+.tag{font-size:.72rem;padding:1px 8px}details summary{padding:4px 0;font-size:.85rem}
 </style>
 </head>
 <body>
@@ -249,7 +260,7 @@ function rhythmBoxes(m){
       const r=index(m,w,i), cls=r.v==null?'':r.v>=60?'hi':r.v>=40?'mid':'lo';
       const line=el('div','',cls);
       line.append(el('small',team.displayName),el('strong',r.v==null?'…':String(r.v)));
-      if(r.v==null)line.append(el('small',`tra circa ${r.wait} min`));
+      if(r.v==null)line.append(el('small',`${r.wait} min`));
       col.append(line);
     });
     row.append(col);
@@ -292,7 +303,7 @@ function scan(m,card){
     if(isHot(m))tags.append(el('span','1 tiro ogni 3’','tag'));
     if(byTarget(m))tags.append(el('span','In porta ogni 7’','tag'));
     if(byTen(m))tags.append(el('span','3 tiri in 10’','tag'));
-    out.push(bar,n,grid,areaLine(m),tags,rhythmBoxes(m),slices(m));
+    out.push(bar,n,rhythmBoxes(m),grid,areaLine(m),slices(m),tags);
   }else out.push(el('div','Statistiche non disponibili','s'));
   const sg=el('a','ScanGoal','ext');sg.href='https://scangoal.com/';sg.target='_blank';sg.rel='noopener';
   const extra=[...card.children].slice(2);
