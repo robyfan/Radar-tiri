@@ -7,7 +7,7 @@
 <style>
 :root{color-scheme:light;--bg:#eef3ef;--card:#fff;--ink:#10261c;--mute:#5d7266;--pitch:#14663f;--hot:#f2b705}
 @media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0c1a13;--card:#15271d;--ink:#e8f1ea;--mute:#93a89a;--pitch:#3fbf7f;--hot:#ffc928}}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,sans-serif;padding:calc(14px + env(safe-area-inset-top)) 14px calc(30px + env(safe-area-inset-bottom));max-width:620px;margin-inline:auto}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,sans-serif;padding:calc(6px + env(safe-area-inset-top)) 14px calc(30px + env(safe-area-inset-bottom));max-width:620px;margin-inline:auto}
 h1{font:800 2rem/1 "Arial Narrow",system-ui;color:var(--pitch);margin:0 0 12px}
 input,select,button{font:inherit;padding:10px;border-radius:8px;border:1px solid var(--mute);background:var(--card);color:var(--ink)}
 button{background:var(--pitch);color:var(--bg);border:0;font-weight:700}
@@ -72,14 +72,19 @@ details summary{color:var(--mute);padding:8px 0}
 .cmp div{display:grid;align-items:center;grid-template-columns:52px 1fr 52px;text-align:center;padding:3px 0}
 .cmp span,.cmp small,.cap{color:var(--mute);font-size:.8rem}.cmp b{display:block}.cmp b.win{color:var(--pitch);font-size:1.1rem}
 .cap{margin-top:10px;text-transform:uppercase;font-weight:700}
+#filters{display:grid;grid-template-columns:repeat(6,1fr);gap:5px;overflow:visible;position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);padding:4px 0 6px;margin:0}
+#filters button{grid-column:span 2;padding:5px 2px;font-size:.78rem;border-radius:14px;min-height:30px;white-space:nowrap}
+#filters button:nth-child(n+4){grid-column:span 3}
+#status{font-size:.75rem;margin:2px 0}
 </style>
 </head>
 <body>
 <section id="home"><div class="ball">⚽</div><h1>Radar tiri</h1>
 <p>Le partite in diretta, con tiri totali e tiri in porta. Ti avviso quando il ritmo si alza.</p>
 <button id="go">Guarda le partite live</button><button id="selh">Partite selezionate</button><button id="demo">Prova la demo</button></section>
-<p class="s" id="status" hidden></p>
 <div class="row" id="filters" hidden><button data-f="all">Tutte</button><button class="off" data-f="on">In porta ogni 7’</button><button class="off" data-f="ten">3 tiri in 10’</button><button data-f="old">Storico 3 giorni</button><button data-f="sel">Partite selezionate</button></div>
+<p class="s" id="status" hidden></p>
+
 <div id="list"></div>
 <dialog id="dlg"><div id="last"></div><button onclick="dlg.close()">Chiudi</button></dialog>
 <script>
