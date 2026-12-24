@@ -76,6 +76,9 @@ details summary{color:var(--mute);padding:8px 0}
 #filters button{grid-column:span 2;padding:5px 2px;font-size:.78rem;border-radius:14px;min-height:30px;white-space:nowrap}
 #filters button:nth-child(n+4){grid-column:span 3}
 #status{font-size:.75rem;margin:2px 0}
+.m summary{display:block;padding:0;color:inherit;font-size:1rem;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.m summary::-webkit-details-marker{display:none}.hint{text-align:center;color:var(--mute);font-size:.7rem}
+.m details[open] .hint{display:none}
 </style>
 </head>
 <body>
@@ -299,7 +302,7 @@ function slices(m){
   wrap.append(el('div','Tiri ogni 10 minuti','cap'),row);return wrap;
 }
 function scan(m,card){
-  const d=el('details',''), sum=el('summary','Altri dettagli');
+  const d=el('details',''), sum=el('summary',''), more=[];
   d.open=opened.has(m.id);d.ontoggle=()=>d.open?opened.add(m.id):opened.delete(m.id);
   const top=el('div','','head');top.append(el('span',`${m.min}’`,'min'),el('span',m.league||'','lg'));
   const score=el('div','','board');
@@ -314,11 +317,12 @@ function scan(m,card){
     if(isHot(m))tags.append(el('span','1 tiro ogni 3’','tag'));
     if(byTarget(m))tags.append(el('span','In porta ogni 7’','tag'));
     if(byTen(m))tags.append(el('span','3 tiri in 10’','tag'));
-    out.push(bar,n,pressTable(m),statRows(m),slices(m),tags);
+    out.push(bar,n,pressTable(m));more.push(statRows(m),slices(m),tags);
   }
   const sg=el('a','ScanGoal','ext');sg.href='https://scangoal.com/';sg.target='_blank';sg.rel='noopener';
-  d.append(sum,...[...card.children].slice(2),sg);
-  card.replaceChildren(...out,d);return card;
+  sum.append(...out,el('div','Tocca per tiri e dettagli','hint'));
+  d.append(sum,...more,...[...card.children].slice(2),sg);
+  card.replaceChildren(d);return card;
 }
 const zones={};
 function readShots(list,home,away){
