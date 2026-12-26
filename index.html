@@ -264,6 +264,13 @@ function side(m){
 }
 // 60 = forte pressione: in 10' 3 tiri, 1 in porta, 1 corner (2 ogni 20')
 function index(m,w,i){
+  const ev=zones[m.id]?.ev;
+  if(ev?.length){
+    const e=ev.filter(x=>x.i===i&&x.min>m.min-w), shots=e.filter(x=>!x.corner);
+    const f=Math.max(Math.min(w,m.min),1)/10;
+    const x=0.4*shots.length/(3*f)+0.4*shots.filter(x=>x.on).length/f+0.2*(e.length-shots.length)/f;
+    return {v:Math.min(99,Math.round(60*x))};
+  }
   const s=snaps[m.id]||[];
   const base=[...s].reverse().find(x=>x.min<=m.min-w)||s[0];
   const span=base?m.min-base.min:0;
@@ -299,6 +306,15 @@ function slices(m){
     c.append(el('small',`${end}-${k}’`),el('strong',String(Math.max(0,v[0]-s))),el('small',`${Math.max(0,v[1]-t)} in porta`));
     row.append(c);end=k;s=v[0];t=v[1];
   });
+  const ev=zones[m.id]?.ev?.filter(x=>!x.corner);
+  if(ev?.length){
+    row.replaceChildren();
+    for(let k=10;k<=Math.ceil(m.min/10)*10;k+=10){
+      const part=ev.filter(x=>x.min>k-10&&x.min<=k), c=el('div','');
+      c.append(el('small',`${k-10}-${k}’`),el('strong',String(part.length)),el('small',`${part.filter(x=>x.on).length} in porta`));
+      row.append(c);
+    }
+  }
   wrap.append(el('div','Tiri ogni 10 minuti','cap'),row);return wrap;
 }
 function scan(m,card){
@@ -358,9 +374,23 @@ function summaryTargets(j,m){
     return Math.max(stat,text);
   });
 }
+function readEvents(list,home,away){
+  const out=[];
+  for(const c of list||[]){
+    const t=c.text||'', min=parseInt(c.time?.displayValue);
+    if(!min)continue;
+    const corner=/^Corner,\s*([^.]+)\./.exec(t);
+    if(!corner&&(!/^(Attempt|Goal!|Penalty (saved|missed))|hits the/.test(t)||/own goal/i.test(t)))continue;
+    const who=(corner?corner[1]:c.play?.team?.displayName||(t.match(/\(([^)]+)\)/)||[])[1]||'').trim().toLowerCase();
+    const same=n=>who&&(n.toLowerCase().includes(who)||who.includes(n.toLowerCase()));
+    const i=same(home)?0:same(away)?1:-1;
+    if(i>=0)out.push({min,i,corner:!!corner,on:/^(Attempt saved|Goal!|Penalty saved)/.test(t)});
+  }
+  return out;
+}
 async function addZones(){
-  await Promise.all(matches.filter(m=>m.shots>0&&(zones[m.id]?.key!==m.shots||!zones[m.id].n)).map(async m=>{
-    try{const j=await api('summary?event='+m.id);zones[m.id]={key:m.shots,z:readShots(j.commentary,m.home.displayName,m.away.displayName),on:summaryTargets(j,m),n:(j.commentary||[]).length}}catch(e){}
+  await Promise.all(matches.filter(m=>m.t&&m.shots!=null&&(zones[m.id]?.key!==m.t.join()||!zones[m.id].n)).map(async m=>{
+    const key=m.t.join();try{const j=await api('summary?event='+m.id);zones[m.id]={key,z:readShots(j.commentary,m.home.displayName,m.away.displayName),on:summaryTargets(j,m),ev:readEvents(j.commentary,m.home.displayName,m.away.displayName),n:(j.commentary||[]).length}}catch(e){}
   }));
 }
 const located=z=>z&&z.in+z.out+z.pen+z.six>0;
