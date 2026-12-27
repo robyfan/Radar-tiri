@@ -413,9 +413,23 @@ async function addCloud(){
     matches.forEach(m=>{if(data[m.id]?.rows)hist[m.id]={...data[m.id].rows,...hist[m.id]}});
   }catch(e){}
 }
+function summaryGoals(j,m){
+  const side=id=>String(id)===String(m.home.id)?0:1;
+  const key=(j.keyEvents||[]).filter(e=>e.scoringPlay&&!e.shootout).map(e=>({min:e.clock?.displayValue||'?',i:side(e.team?.id),who:e.participants?.[0]?.athlete?.displayName||''}));
+  if(key.length)return key;
+  return (j.commentary||[]).filter(c=>/^(Goal!|Own Goal)/.test(c.text||'')&&c.time?.displayValue).map(c=>{
+    const x=/\.\s*([^.()]+?)\s*\(([^)]+)\)/.exec(c.text), team=x?x[2]:'';
+    let i=m.away.displayName.includes(team)&&team?1:0;
+    const own=/^Own Goal/.test(c.text);if(own)i=1-i;
+    return {min:c.time.displayValue,i,who:(x?x[1]:'')+(own?' (autogol)':'')};
+  }).sort((a,b)=>parseInt(a.min)-parseInt(b.min));
+}
+function fillGoals(){
+  matches.forEach(m=>{if(!m.goals?.length&&(+m.gh||+m.ga))m.goals=zones[m.id]?.goals||[]});
+}
 async function addZones(){
-  await Promise.all(matches.filter(m=>m.t&&m.shots!=null&&(zones[m.id]?.key!==m.t.join()||!zones[m.id].n)).map(async m=>{
-    const key=m.t.join();try{const j=await api('summary?event='+m.id);zones[m.id]={key,z:readShots(j.commentary,m.home.displayName,m.away.displayName),on:summaryTargets(j,m),ev:readEvents(j.commentary,m.home.displayName,m.away.displayName),n:(j.commentary||[]).length}}catch(e){}
+  await Promise.all(matches.filter(m=>(m.shots!=null||+m.gh||+m.ga)&&(zones[m.id]?.key!==[m.t,m.gh,m.ga].join()||!zones[m.id].n)).map(async m=>{
+    const key=[m.t,m.gh,m.ga].join();try{const j=await api('summary?event='+m.id);zones[m.id]={key,goals:summaryGoals(j,m),z:readShots(j.commentary,m.home.displayName,m.away.displayName),on:summaryTargets(j,m),ev:readEvents(j.commentary,m.home.displayName,m.away.displayName),n:(j.commentary||[]).length}}catch(e){}
   }));
 }
 const located=z=>z&&z.in+z.out+z.pen+z.six>0;
@@ -445,7 +459,7 @@ async function refresh(){
   try{
     const j=await api('scoreboard?limit=300');
     matches=(j.events||[]).filter(e=>e.status.type.state==='in').map(parse);
-    await addLeagues();await addZones();await addCloud();matches.forEach(fixTarget);matches.forEach(record);matches.forEach(snap);save();
+    await addLeagues();await addZones();fillGoals();await addCloud();matches.forEach(fixTarget);matches.forEach(record);matches.forEach(snap);save();
     $('status').textContent=`Aggiornato alle ${new Date().toLocaleTimeString('it-IT')}. ${matches.length} partite live.`;
     render();
   }catch(e){$('status').textContent='Non riesco ad aggiornare: '+e.message}
