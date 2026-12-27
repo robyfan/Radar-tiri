@@ -80,6 +80,14 @@ details summary{color:var(--mute);padding:8px 0}
 .m summary::-webkit-details-marker{display:none}.hint{text-align:center;color:var(--mute);font-size:.7rem}
 .m details[open] .hint{display:none}
 .goals{font-size:.8rem;margin:-2px 0 8px}.goals .away{text-align:right}
+.xgbig{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;margin:4px 0 10px}
+.xgbig strong{font-size:2.2rem;font-weight:800;color:var(--pitch)}.xgbig strong:last-child{text-align:right}
+.xgbig span{color:var(--mute);font-size:.75rem;font-weight:700}
+.press1{text-align:center;margin-top:8px}.pv{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pv div{display:flex;flex-direction:column;border-radius:12px;padding:5px;background:#8881}
+.pv strong{font-size:1.7rem;line-height:1.1}.pv small{font-size:.7rem;opacity:.8}
+.pv .hi{background:#e5322d;color:#fff}.pv .mid{background:#ffc928;color:#10261c}
+.press1 .cap{margin-top:4px}
 </style>
 </head>
 <body>
@@ -278,37 +286,40 @@ function side(m){
   return {pc,act:h+a,redH:r.full&&pc>60&&h>=6,redA:r.full&&pc<40&&a>=6};
 }
 // 60 = forte pressione: in 10' 3 tiri, 1 in porta, 1 corner (2 ogni 20')
-function index(m,w,i){
+// Pressione della partita (due squadre). 60 = forte: ogni 10' 3,5 tiri, 1,5 in porta, 1 corner
+function level(shots,on,corners,f){
+  return Math.min(99,Math.round(60*(0.4*shots/(3.5*f)+0.4*on/(1.5*f)+0.2*corners/f)));
+}
+function index(m,w){
   const ev=zones[m.id]?.ev;
   if(ev?.length){
-    const e=ev.filter(x=>x.i===i&&x.min>m.min-w), shots=e.filter(x=>!x.corner);
-    const f=Math.max(Math.min(w,m.min),1)/10;
-    const x=0.4*shots.length/(3*f)+0.4*shots.filter(x=>x.on).length/f+0.2*(e.length-shots.length)/f;
-    return {v:Math.min(99,Math.round(60*x))};
+    const e=ev.filter(x=>x.min>m.min-w), shots=e.filter(x=>!x.corner);
+    return {v:level(shots.length,shots.filter(x=>x.on).length,e.length-shots.length,Math.max(Math.min(w,m.min),1)/10)};
   }
   const s=snaps[m.id]||[];
   const base=[...s].reverse().find(x=>x.min<=m.min-w)||s[0];
   const span=base?m.min-base.min:0;
-  if(span<w-2||span>w+5)return {v:null,wait:Math.max(1,w-2-span)};
-  const d=j=>Math.max(0,m.t[i*3+j]-base.t[i*3+j]), f=span/10;
-  const x=0.4*d(0)/(3*f)+0.4*d(1)/f+0.2*d(2)/f;
-  return {v:Math.min(99,Math.round(60*x))};
+  if(span<w-2||span>w+5)return {v:null};
+  const d=j=>Math.max(0,m.t[j]-base.t[j])+Math.max(0,m.t[j+3]-base.t[j+3]);
+  return {v:level(d(0),d(1),d(2),span/10)};
 }
-function pressTable(m){
-  const t=el('table','','press10');
-  const head=el('tr','');['Pressione','10’','20’'].forEach(x=>head.append(el('th',x)));t.append(head);
-  [m.home,m.away].forEach((team,i)=>{
-    const tr=el('tr','');tr.append(el('td',team.displayName));
-    [10,20].forEach(w=>{const r=index(m,w,i), td=el('td','');td.append(el('span',r.v==null?'–':String(r.v),'pill '+(r.v==null?'':r.v>=60?'hi':r.v>=40?'mid':'lo')));tr.append(td)});
-    t.append(tr);
+function pressBox(m){
+  const box=el('div','','press1'), row=el('div','','pv');
+  [10,20].forEach(w=>{
+    const v=index(m,w).v, c=el('div','',v==null?'':v>=60?'hi':v>=40?'mid':'');
+    c.append(el('strong',v==null?'–':String(v)),el('small',`ultimi ${w}’`));row.append(c);
   });
-  return t;
+  box.append(row,el('div','Pressione partita','cap'));return box;
+}
+function xgBig(m){
+  const box=el('div','','xgbig');
+  box.append(el('strong',String(liveXg(m,0))),el('span','xG stimati'),el('strong',String(liveXg(m,1))));
+  return box;
 }
 function statRows(m){
   const box=el('div','','cmp'), c=zones[m.id], ok=c&&(located(c.z[0])||located(c.z[1]));
   const rows=[['Tiri',m.t[0],m.t[3]],['In porta',m.t[1],m.t[4]],['Corner',m.t[2],m.t[5]]];
   if(ok)rows.push(['In area',...c.z.map(z=>z.in+z.six+z.pen)],['Da fuori',...c.z.map(z=>z.out)]);
-  rows.push(['xG stimati',liveXg(m,0),liveXg(m,1)]);
   rows.forEach(([k,x,y])=>{const r=el('div','');r.append(el('b',String(x),+x>+y?'win':''),el('span',k),el('b',String(y),+y>+x?'win':''));box.append(r)});
   if(!ok)box.append(el('small',c?.n?'Area / fuori: cronaca non riconosciuta':'Area / fuori: non disponibili'));
   return box;
@@ -350,7 +361,7 @@ function scan(m,card){
     if(isHot(m))tags.append(el('span','1 tiro ogni 3’','tag'));
     if(byTarget(m))tags.append(el('span','In porta ogni 7’','tag'));
     if(byTen(m))tags.append(el('span','3 tiri in 10’','tag'));
-    out.push(bar,n,pressTable(m));more.push(statRows(m),slices(m),tags);
+    out.push(xgBig(m),bar,n,pressBox(m));more.push(statRows(m),slices(m),tags);
   }
   const sg=el('a','ScanGoal','ext');sg.href='https://scangoal.com/';sg.target='_blank';sg.rel='noopener';
   sum.append(...out,el('div','Tocca per tiri e dettagli','hint'));
