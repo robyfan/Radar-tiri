@@ -140,7 +140,7 @@ function snap(m){
 function recent(m){
   const s=snaps[m.id]||[];
   const base=[...s].reverse().find(x=>x.min<=m.min-10)||s[0];
-  const full=!!base&&m.min-base.min>=8;
+  const full=!!base&&m.min-base.min>=8&&m.min-base.min<=15;
   const d=full?m.t.map((v,i)=>Math.max(0,v-base.t[i])):m.t;
   return {d,full,span:full?m.min-base.min:m.min};
 }
@@ -274,7 +274,7 @@ function index(m,w,i){
   const s=snaps[m.id]||[];
   const base=[...s].reverse().find(x=>x.min<=m.min-w)||s[0];
   const span=base?m.min-base.min:0;
-  if(span<w-2)return {v:null,wait:Math.max(1,w-2-span)};
+  if(span<w-2||span>w+5)return {v:null,wait:Math.max(1,w-2-span)};
   const d=j=>Math.max(0,m.t[i*3+j]-base.t[i*3+j]), f=span/10;
   const x=0.4*d(0)/(3*f)+0.4*d(1)/f+0.2*d(2)/f;
   return {v:Math.min(99,Math.round(60*x))};
@@ -300,22 +300,24 @@ function statRows(m){
 }
 function slices(m){
   const wrap=el('div',''), row=el('div','','slices');
-  let end=0, s=0, t=0;
-  Object.entries(hist[m.id]||{}).forEach(([k,v])=>{
-    const c=el('div','');
-    c.append(el('small',`${end}-${k}’`),el('strong',String(Math.max(0,v[0]-s))),el('small',`${Math.max(0,v[1]-t)} in porta`));
-    row.append(c);end=k;s=v[0];t=v[1];
-  });
+  const rec=hist[m.id]||{}, gaps=[];
+  for(let k=10;k<=Math.ceil(m.min/10)*10;k+=10){
+    const v=rec[k], p=k===10?[0,0]:rec[k-10], c=el('div','');
+    c.append(el('small',`${k-10}-${k}’`),el('strong',v&&p?String(Math.max(0,v[0]-p[0])):'–'),el('small',v&&p?`${Math.max(0,v[1]-p[1])} in porta`:'non letto'));
+    row.append(c);
+  }
+  let end=0, last=[0,0];
+  Object.entries(rec).forEach(([k,v])=>{if(k-end>10)gaps.push(`Tra ${end}’ e ${k}’: ${Math.max(0,v[0]-last[0])} tiri, ${Math.max(0,v[1]-last[1])} in porta, non divisibili`);end=+k;last=v});
   const ev=zones[m.id]?.ev?.filter(x=>!x.corner);
   if(ev?.length){
-    row.replaceChildren();
+    row.replaceChildren();gaps.length=0;
     for(let k=10;k<=Math.ceil(m.min/10)*10;k+=10){
       const part=ev.filter(x=>x.min>k-10&&x.min<=k), c=el('div','');
       c.append(el('small',`${k-10}-${k}’`),el('strong',String(part.length)),el('small',`${part.filter(x=>x.on).length} in porta`));
       row.append(c);
     }
   }
-  wrap.append(el('div','Tiri ogni 10 minuti','cap'),row);return wrap;
+  wrap.append(el('div','Tiri ogni 10 minuti','cap'),row,...gaps.map(g=>el('div',g,'s')));return wrap;
 }
 function scan(m,card){
   const d=el('details',''), sum=el('summary',''), more=[];
@@ -388,6 +390,14 @@ function readEvents(list,home,away){
   }
   return out;
 }
+async function addCloud(){
+  try{
+    const r=await fetch('https://raw.githubusercontent.com/robyfan/Radar-tiri/dati/data.json',{cache:'no-store'});
+    if(!r.ok)return;
+    const data=await r.json();
+    matches.forEach(m=>{if(data[m.id]?.rows)hist[m.id]={...data[m.id].rows,...hist[m.id]}});
+  }catch(e){}
+}
 async function addZones(){
   await Promise.all(matches.filter(m=>m.t&&m.shots!=null&&(zones[m.id]?.key!==m.t.join()||!zones[m.id].n)).map(async m=>{
     const key=m.t.join();try{const j=await api('summary?event='+m.id);zones[m.id]={key,z:readShots(j.commentary,m.home.displayName,m.away.displayName),on:summaryTargets(j,m),ev:readEvents(j.commentary,m.home.displayName,m.away.displayName),n:(j.commentary||[]).length}}catch(e){}
@@ -420,7 +430,7 @@ async function refresh(){
   try{
     const j=await api('scoreboard?limit=300');
     matches=(j.events||[]).filter(e=>e.status.type.state==='in').map(parse);
-    await addLeagues();await addZones();matches.forEach(fixTarget);matches.forEach(record);matches.forEach(snap);save();
+    await addLeagues();await addZones();await addCloud();matches.forEach(fixTarget);matches.forEach(record);matches.forEach(snap);save();
     $('status').textContent=`Aggiornato alle ${new Date().toLocaleTimeString('it-IT')}. ${matches.length} partite live.`;
     render();
   }catch(e){$('status').textContent='Non riesco ad aggiornare: '+e.message}
