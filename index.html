@@ -79,6 +79,7 @@ details summary{color:var(--mute);padding:8px 0}
 .m summary{display:block;padding:0;color:inherit;font-size:1rem;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .m summary::-webkit-details-marker{display:none}.hint{text-align:center;color:var(--mute);font-size:.7rem}
 .m details[open] .hint{display:none}
+.goals{font-size:.8rem;margin:-2px 0 8px}.goals .away{text-align:right}
 </style>
 </head>
 <body>
@@ -97,13 +98,26 @@ async function api(p){const r=await fetch(API+p);if(!r.ok)throw new Error('error
 function el(tag,text,cls){const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e}
 function beep(){if(!audio)return;const o=audio.createOscillator();o.connect(audio.destination);o.frequency.value=880;o.start();o.stop(audio.currentTime+.5)}
 const isHot=m=>m.shots!=null&&m.min>=10&&m.shots*3>m.min;
+function goalList(e){
+  const home=e.competitions[0].competitors.find(x=>x.homeAway==='home');
+  return (e.competitions[0].details||[]).filter(d=>d.scoringPlay&&!d.shootout).map(d=>({
+    min:d.clock?.displayValue||'?',i:String(d.team?.id)===String(home.team.id)?0:1,
+    who:(d.athletesInvolved?.[0]?.shortName||d.athletesInvolved?.[0]?.displayName||'')+(d.ownGoal?' (autogol)':d.penaltyKick?' (rig.)':'')
+  }));
+}
+function goalBox(m){
+  const box=el('div','','goals');
+  (m.goals||[]).forEach(g=>box.append(el('div',`⚽ ${g.min} ${g.who}`,g.i?'away':'')));
+  if(!(m.goals||[]).length&&(+m.gh||+m.ga))box.append(el('div','Minuto del gol non disponibile','s'));
+  return box;
+}
 function parse(e){
   const corner=t=>+(t.statistics?.find(s=>s.name==='wonCorners')?.displayValue||0);
   const c=e.competitions[0].competitors, side=s=>c.find(x=>x.homeAway===s), h=side('home'), a=side('away');
   const shot=t=>t.statistics?.find(s=>s.name==='totalShots')?.displayValue;
   const x=shot(h), y=shot(a);
   const on=t=>+(t.statistics?.find(s=>s.name==='shotsOnTarget')?.displayValue||0);
-  return {id:e.id,min:parseInt(e.status.displayClock)||0,home:h.team,away:a.team,gh:h.score,ga:a.score,shots:x==null||y==null?null:+x + +y,target:on(h)+on(a),
+  return {goals:goalList(e),id:e.id,min:parseInt(e.status.displayClock)||0,home:h.team,away:a.team,gh:h.score,ga:a.score,shots:x==null||y==null?null:+x + +y,target:on(h)+on(a),
     t:[+x||0,on(h),corner(h),+y||0,on(a),corner(a)]};
 }
 let hist={};
@@ -168,7 +182,7 @@ function save(){
   matches.forEach(m=>{
     const old=archive[m.id];
     archive[m.id]={at:Date.now(),name:`${m.home.displayName} ${m.gh}-${m.ga} ${m.away.displayName}`,league:m.league||'',min:m.min,
-      shots:m.shots,target:m.target,t:m.shots==null?null:m.t,sel:old?.sel,alert:!!(old&&old.alert)||isHot(m),rows:hist[m.id]||{}};
+      shots:m.shots,target:m.target,goals:m.goals,t:m.shots==null?null:m.t,sel:old?.sel,alert:!!(old&&old.alert)||isHot(m),rows:hist[m.id]||{}};
   });
   purge();
   try{localStorage.setItem('archive',JSON.stringify(archive))}catch(e){$('status').textContent='Memoria piena: storico non salvato.'}
@@ -210,7 +224,7 @@ async function showArchive(onlySel){
         if(e.status.type.state!=='post'||!e.status.type.completed)continue;
         const m=parse(e), old=merged[e.id];
         merged[e.id]={...old,id:e.id,done:true,at:Date.parse(e.date),league:old?.league||leagues[e.id]||'',min:m.min,
-          shots:m.shots,target:m.shots==null?0:m.target,t:m.shots==null?null:m.t,rows:old?.rows||{},alert:!!old?.alert,
+          shots:m.shots,target:m.shots==null?0:m.target,goals:m.goals,t:m.shots==null?null:m.t,rows:old?.rows||{},alert:!!old?.alert,
           name:`${m.home.displayName} ${m.gh}-${m.ga} ${m.away.displayName}`};
       }
     }catch(err){failed++}
@@ -227,6 +241,7 @@ async function showArchive(onlySel){
     d.append(el('summary',`${x.alert?'🔔 ':''}${new Date(x.at).toLocaleDateString('it-IT')}: ${x.name}`),
       el('div',`${x.league||'Campionato: carico…'}`,'s'),
       el('div',x.shots==null?'Tiri non disponibili':`Tiri: ${x.shots}, in porta: ${x.target}`));
+    if(x.goals?.length)d.append(el('div','Gol: '+x.goals.map(g=>`${g.min} ${g.who} (${g.i?'ospiti':'casa'})`).join(', ')));
     const why=reasons(x);
     if(why.length)d.append(el('div','Selezionata per: '+why.join(', '),'lg'));
     if(x.t)d.append(el('div',`xG stimati: ${xg(x.t[0],x.t[1])} - ${xg(x.t[3],x.t[4])}`));
@@ -325,7 +340,7 @@ function scan(m,card){
   const top=el('div','','head');top.append(el('span',`${m.min}’`,'min'),el('span',m.league||'','lg'));
   const score=el('div','','board');
   score.append(el('b',m.home.displayName),el('strong',`${m.gh} - ${m.ga}`),el('b',m.away.displayName));
-  const out=[top,score];
+  const out=[top,score,goalBox(m)];
   if(m.shots==null)out.push(el('div','Statistiche non disponibili','s'));
   else{
     const p=side(m), bar=el('div','','dom'), H=el('i','',p.redH?'red':''), A=el('u','',p.redA?'red':'');
