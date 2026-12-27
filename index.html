@@ -89,6 +89,10 @@ details summary{color:var(--mute);padding:8px 0}
 .pv .hi{background:#e5322d;color:#fff}.pv .mid{background:#ffc928;color:#10261c}
 .press1 .cap{margin-top:4px}
 .press1 .s{font-size:.72rem;margin:0}
+.xgbig{margin:0 0 4px}.xgbig strong{font-size:1.15rem}.xgbig span{font-size:.65rem}
+.press1{margin-top:4px}.pv{gap:6px}.pv div{flex-direction:row;justify-content:center;align-items:baseline;gap:5px;padding:1px 4px;border-radius:8px}
+.pv strong{font-size:.95rem}.pv small{font-size:.62rem}
+.press1 .cap{font-size:.65rem;margin-top:2px}.press1 .s{font-size:.62rem}
 </style>
 </head>
 <body>
@@ -290,7 +294,7 @@ function side(m){
 // Pressione della partita (due squadre). 60 = forte: ogni 10' 3,5 tiri, 1,5 in porta, 1 corner
 function level(shots,on,corners,f,att){
   const base=0.4*shots/(3.5*f)+0.4*on/(1.5*f)+0.2*corners/f;
-  return Math.min(99,Math.round(60*(att==null?base:0.8*base+0.2*att/(3*f))));
+  return Math.min(99,Math.round(75*(att==null?base:0.8*base+0.2*att/(3*f))));
 }
 function index(m,w){
   const ev=zones[m.id]?.ev;
@@ -306,11 +310,15 @@ function index(m,w){
   const d=j=>Math.max(0,m.t[j]-base.t[j])+Math.max(0,m.t[j+3]-base.t[j+3]);
   return {v:level(d(0),d(1),d(2),span/10)};
 }
+function fromStart(m){
+  const ev=zones[m.id]?.ev;
+  return {v:level(m.t[0]+m.t[3],m.t[1]+m.t[4],m.t[2]+m.t[5],Math.max(m.min,10)/10,ev?.length?ev.filter(x=>x.att).length:null)};
+}
 function pressBox(m){
   const box=el('div','','press1'), row=el('div','','pv');
-  [10,20].forEach(w=>{
-    const v=index(m,w).v, c=el('div','',v==null?'':v>=60?'hi':v>=40?'mid':'');
-    c.append(el('strong',v==null?'–':String(v)),el('small',`ultimi ${w}’`));row.append(c);
+  [['da inizio',fromStart(m).v],['ultimi 10’',index(m,10).v]].forEach(([label,v])=>{
+    const c=el('div','',v==null?'':v>=60?'hi':v>=40?'mid':'');
+    c.append(el('strong',v==null?'–':String(v)),el('small',label));row.append(c);
   });
   const a=index(m,10).att;
   box.append(row,el('div','Pressione partita','cap'),el('div',a==null?'Senza cronaca: solo tiri e corner':`Azioni offensive dalla cronaca (10’): ${a}`,'s'));return box;
